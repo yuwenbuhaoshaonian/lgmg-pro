@@ -19,10 +19,20 @@
       document.head.appendChild(s);
     });
   }
-  const jget = async u => { const r = await fetch(u); return r.json(); };
+  /* v1.2.1：浏览器只说 Failed to fetch，现场看不懂。统一翻成"服务没响应"，
+     并提示去把启动窗口开回来。 */
+  const NO_SERVER = () => new Error('连不上本地服务（那个黑色的启动窗口可能被关了）。双击桌面「临工助手PRO」重开，再刷新本页面。');
+  const jget = async u => {
+    let r;
+    try { r = await fetch(u, { cache: 'no-store' }); } catch (e) { throw NO_SERVER(); }
+    try { return await r.json(); } catch (e) { throw new Error('服务返回的不是数据（状态 ' + r.status + '），可能启动窗口刚被关或正在重启。'); }
+  };
   const jpost = async (u, b) => {
-    const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
-    return r.json();
+    let r;
+    try {
+      r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b), cache: 'no-store' });
+    } catch (e) { throw NO_SERVER(); }
+    try { return await r.json(); } catch (e) { throw new Error('服务返回的不是数据（状态 ' + r.status + '），可能启动窗口刚被关或正在重启。'); }
   };
 
   function normApi(v) {
