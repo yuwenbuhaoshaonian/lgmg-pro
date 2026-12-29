@@ -2,16 +2,16 @@
  "format": "lgmg.pro.update",
  "formatVersion": 1,
  "channel": "pro",
- "version": "0.9.1",
- "at": "2026-12-28 21:26",
+ "version": "0.9.2",
+ "at": "2026-12-28 21:28",
  "notes": "v0.9.0 设置页 + 在线更新（git 发布源，只换代码不碰库）",
  "schema": 9,
  "needs_restart": true,
  "files": [
   {
    "path": "server.py",
-   "sha256": "3512ed90b844debe4334926cf0ddf44e1198e3b75adba1fd38e216d20aad0f2a",
-   "size": 53801,
+   "sha256": "5584041abb9c0bda69d24b5fd7485f19b437e02b3c5630766c7a4762651b8581",
+   "size": 55131,
    "tier": "code"
   },
   {
@@ -58,8 +58,8 @@
   },
   {
    "path": "web/js/app.js",
-   "sha256": "0bb337b592ec77996200cdf91cfff873efb23b74a04b3e857c8cb7197dfc4ec3",
-   "size": 66588,
+   "sha256": "1cb175ff3df58601332cd2d844c28e9cee78c2a7966c72a27146f8f50ac495e7",
+   "size": 67203,
    "tier": "ui"
   },
   {
@@ -94,6 +94,11 @@
   }
  ],
  "history": [
+  {
+   "ver": "0.9.2",
+   "at": "2026-12-28 21:28",
+   "notes": "v0.9.0 设置页 + 在线更新（git 发布源，只换代码不碰库）"
+  },
   {
    "ver": "0.9.1",
    "at": "2026-12-28 21:26",
