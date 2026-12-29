@@ -4,7 +4,7 @@
 只用 Python 标准库，不需要 pip 安装任何东西。
 启动：双击 启动.bat，或在本目录执行 py server.py
 """
-import base64, hashlib, io, json, os, sqlite3, sys, threading, time, webbrowser, datetime, shutil, zipfile
+import base64, hashlib, io, json, os, re, sqlite3, sys, threading, time, webbrowser, datetime, shutil, zipfile
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 import urllib.request
@@ -18,8 +18,8 @@ ACTOR = '黄兼顺'
 LIMA = datetime.timezone(datetime.timedelta(hours=-5))
 
 # ---------------- 在线更新（v0.9）：git 当发布源，工具内自己更新 ----------------
-APP_VER = '1.0.0'            # 程序版本（界面右上角显示的就是它，唯一来源）
-DB_SCHEMA = 10                # 库结构版本；只有远端 manifest.schema 比它大才需要动库
+APP_VER = '1.1.0'            # 程序版本（界面右上角显示的就是它，唯一来源）
+DB_SCHEMA = 11                # 库结构版本；只有远端 manifest.schema 比它大才需要动库
 VER_FILE = os.path.join(ROOT, 'version.json')   # 本机代码指纹：当前版本 + 每个文件的 sha256
 CFG_FILE = os.path.join(ROOT, 'upd.json')       # 更新源地址（设置页可改）
 CODEBAK = os.path.join(ROOT, '_code_bak')       # 换版前的旧代码放这里，出问题能回滚
@@ -175,6 +175,35 @@ FC_DDL = [
     '''CREATE INDEX IF NOT EXISTS ix_fc_block ON fc(block)''',
     '''CREATE INDEX IF NOT EXISTS ix_fc_subsys ON fc(subsys)''',
 ]
+# v1.1 故障码页的口径：查询历史 / 常用码（都是"人的行为"，和码的事实分开存）
+FCV_DDL = [
+    '''CREATE TABLE IF NOT EXISTS fc_hist(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, q TEXT NOT NULL, kind TEXT DEFAULT '',
+        n_hit INTEGER DEFAULT 0, ts TEXT DEFAULT '')''',
+    '''CREATE TABLE IF NOT EXISTS fc_fav(
+        code TEXT PRIMARY KEY, note TEXT DEFAULT '', ord INTEGER DEFAULT 0, ts TEXT DEFAULT '')''',
+    '''CREATE INDEX IF NOT EXISTS ix_fc_hist_q ON fc_hist(q)''',
+]
+# 部位 → 系统大类（用户 2026-12-29 定：按各自系统大类自动分，先分动力/电驱/电控三类）
+# 只做"归类显示与分组排序"，不改 fc.subsys 本身；规则按关键字匹配，未命中归「其他」
+FC_CATS = ['动力', '电驱', '电控', '其他']
+FC_CAT_RULES = [
+    ('动力', ['ISG', 'GCU', '发电', '发动机', 'ECU', '燃油']),
+    ('电驱', ['PDU', 'TM', '电机', '举升', '制动电阻', 'EPS', '转向油泵', 'ACM']),
+    ('电控', ['DC-DC', 'DCDC', '空压机', '7501', '11101', '整车', 'BCM', 'VCU']),
+]
+
+
+def fc_cat(sub):
+    """部位名 → 系统大类。按 FC_CAT_RULES 顺序匹配，命中即返回。"""
+    s = (sub or '').strip()
+    for cat, kws in FC_CAT_RULES:
+        for k in kws:
+            if k and k in s:
+                return cat
+    return '其他'
+
+
 # v0.8 给 fc 补的列（老库没有，启动时自动加，不动已有数据）
 FC_ADD_COLS = [('subsys', "TEXT DEFAULT ''"), ('panel_msg', "TEXT DEFAULT ''"), ('veh_lv', 'INTEGER')]
 
@@ -195,6 +224,8 @@ def init():
         id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, ver_from TEXT, ver_to TEXT,
         n_files INTEGER, backup TEXT, src TEXT, db_backup TEXT, note TEXT)''')
     for sql in CSE_DDL:
+        cur.execute(sql)
+    for sql in FCV_DDL:
         cur.execute(sql)
     n = cur.execute('SELECT COUNT(*) FROM vsrc').fetchone()[0]
     if n == 0:
@@ -552,11 +583,20 @@ def api_fc_meta(ctrl=''):
         cond, cargs = ' AND ctrl_id=?', [ctrl]
     subs = []
     for r in c.execute('''SELECT CASE WHEN COALESCE(f.subsys,'')='' THEN '未分部位' ELSE f.subsys END sub,
-            COUNT(*) n, MAX(COALESCE(f.panel_msg,'')) pm, COUNT(DISTINCT f.block) nblk
-            FROM fc f WHERE f.status='启用' ''' + cond + ''' GROUP BY sub
-            ORDER BY CASE WHEN sub='未分部位' THEN 9999 ELSE
-                (SELECT MIN(ord) FROM fc_block b WHERE b.subsys=sub) END''', cargs):
-        subs.append({'sub': r['sub'], 'n': r['n'], 'panel': r['pm'], 'nblk': r['nblk']})
+            COUNT(*) n, MAX(COALESCE(f.panel_msg,'')) pm, COUNT(DISTINCT f.block) nblk,
+            MIN(CASE WHEN f.code_norm GLOB '[0-9]*' THEN CAST(f.code_norm AS INTEGER) ELSE 999999 END) lo
+            FROM fc f WHERE f.status='启用' ''' + cond + ''' GROUP BY sub''', cargs):
+        d = {'sub': r['sub'], 'n': r['n'], 'panel': r['pm'], 'nblk': r['nblk'],
+             'lo': r['lo'], 'cat': fc_cat(r['sub'])}
+        subs.append(d)
+    # 排序：先按系统大类（动力→电驱→电控→其他），组内按该部位最小码升序，码都非数字的排后
+    ci = {k: i for i, k in enumerate(FC_CATS)}
+    subs.sort(key=lambda x: (ci.get(x['cat'], 9), 1 if x['sub'] == '未分部位' else 0, x['lo'], x['sub']))
+    groups = []
+    for cat in FC_CATS:
+        ss = [x for x in subs if x['cat'] == cat]
+        if ss:
+            groups.append({'cat': cat, 'n': sum(x['n'] for x in ss), 'subs': [x['sub'] for x in ss]})
     ctrl = []
     for r in c.execute("""SELECT ctrl_id, COUNT(*) n FROM fc WHERE status='启用'
             GROUP BY ctrl_id ORDER BY n DESC"""):
@@ -569,13 +609,18 @@ def api_fc_meta(ctrl=''):
     tipcodes = c.execute('SELECT COUNT(DISTINCT fc_id) FROM fc_tip').fetchone()[0]
     nolv = c.execute("SELECT COUNT(*) FROM fc WHERE status='启用' AND (level_num IS NULL)" + cond, cargs).fetchone()[0]
     c.close()
-    return {'subs': subs, 'ctrl': ctrl, 'vendors': vd,
+    return {'subs': subs, 'groups': groups, 'ctrl': ctrl, 'vendors': vd,
             'levels': [{'v': str(a), 'n': b} for a, b in lvn], 'n_nolv': nolv,
             'n_total': tot, 'n_tip': tip, 'n_tipcode': tipcodes}
 
 
-def api_fc_list(q='', sub='', ctrl='', lv='', vendor='', only_tip='', limit=200, offset=0):
+def api_fc_list(q='', sub='', ctrl='', lv='', vendor='', only_tip='', limit=200, offset=0, codes=''):
     where, args = ["f.status='启用'"], []
+    asked = [x for x in re.split(r'[\s,;，；、]+', (codes or '').strip()) if x]
+    if asked:                          # 多码一次查：一次粘一车十几条码
+        where.append('f.code_norm IN (%s)' % ','.join('?' * len(asked)))
+        args += [x.upper() for x in asked]
+        q = ''
     if sub == '未分部位':
         where.append("COALESCE(f.subsys,'')=''")
     elif sub:
@@ -609,7 +654,13 @@ def api_fc_list(q='', sub='', ctrl='', lv='', vendor='', only_tip='', limit=200,
             LIMIT ? OFFSET ?''', args + [int(limit), int(offset)]):
         rows.append(dict(r))
     c.close()
-    return {'rows': rows, 'total': total, 'limit': int(limit), 'offset': int(offset)}
+    out = {'rows': rows, 'total': total, 'limit': int(limit), 'offset': int(offset)}
+    if asked:                          # 告诉界面：要了几条、找到几条、哪几个查不到
+        got = {str(x.get('code') or '').upper() for x in rows}
+        out['multi'] = True
+        out['asked'] = asked
+        out['missing'] = [x for x in asked if x.upper() not in got]
+    return out
 
 
 def api_fc_detail(fid):
@@ -664,6 +715,91 @@ def fc_tip_del(tid):
     n = cur.rowcount
     c.close()
     return {'ok': bool(n), 'msg': '' if n else '找不到这条经验'}
+
+
+# ---------- v1.1：查询历史 / 常用码（人的行为，单独存，不进码的事实表） ----------
+def fc_hist_add(body):
+    q = (body.get('q') or '').strip()
+    if not q:
+        return {'ok': False, 'msg': '查询内容为空'}
+    kind = body.get('kind') or '单码'
+    n_hit = int(body.get('n_hit') or 0)
+    c = conn()
+    cur = c.cursor()
+    last = cur.execute('SELECT id,q,ts FROM fc_hist ORDER BY id DESC LIMIT 1').fetchone()
+    # 同一个查询 2 分钟内重复（边打边搜）只更新时间，不刷一屏重复记录
+    if last and last['q'] == q and _mins_between(last['ts']) < 2:
+        cur.execute('UPDATE fc_hist SET ts=?, n_hit=?, kind=? WHERE id=?', (now(), n_hit, kind, last['id']))
+    else:
+        cur.execute('INSERT INTO fc_hist(q,kind,n_hit,ts) VALUES(?,?,?,?)', (q, kind, n_hit, now()))
+    # 只留最近 300 条，老的清掉（历史不是资产，够回溯就行）
+    cur.execute('DELETE FROM fc_hist WHERE id NOT IN (SELECT id FROM fc_hist ORDER BY id DESC LIMIT 300)')
+    c.commit()
+    c.close()
+    return {'ok': True}
+
+
+def _mins_between(ts):
+    try:
+        d = datetime.datetime.strptime((ts or '')[:19], '%Y-%m-%d %H:%M:%S')
+        return abs((datetime.datetime.now(LIMA).replace(tzinfo=None) - d).total_seconds()) / 60.0
+    except Exception:
+        return 9999
+
+
+def fc_hist_list(limit=15):
+    """同一条查询只显示一行（按最近一次时间排），带查过几次，不刷一屏重复"""
+    c = conn()
+    rows = [dict(x) for x in c.execute(
+        '''SELECT h.id, h.q, h.kind, h.n_hit, h.ts, g.n AS times
+           FROM fc_hist h
+           JOIN (SELECT q, MAX(id) mid, COUNT(*) n FROM fc_hist GROUP BY q) g ON g.mid=h.id
+           ORDER BY h.id DESC LIMIT ?''', (int(limit),))]
+    c.close()
+    return {'rows': rows}
+
+
+def fc_hist_clear():
+    c = conn()
+    c.execute('DELETE FROM fc_hist')
+    c.commit()
+    c.close()
+    return {'ok': True}
+
+
+def fc_top(limit=10):
+    """最常查：按同一查询出现的次数排（只算码类查询，关键字搜索不进榜）"""
+    c = conn()
+    rows = [{'q': r['q'], 'n': r['n']} for r in c.execute(
+        """SELECT q, COUNT(*) n FROM fc_hist WHERE kind IN ('单码','多码')
+           GROUP BY q ORDER BY n DESC, MAX(id) DESC LIMIT ?""", (int(limit),))]
+    c.close()
+    return {'rows': rows}
+
+
+def fc_fav(body):
+    act = body.get('act') or 'add'
+    code = (body.get('code') or '').strip().upper()
+    if not code:
+        return {'ok': False, 'msg': '码为空'}
+    c = conn()
+    cur = c.cursor()
+    if act == 'del':
+        cur.execute('DELETE FROM fc_fav WHERE code=?', (code,))
+    else:
+        cur.execute('INSERT INTO fc_fav(code,note,ord,ts) VALUES(?,?,0,?) '
+                    "ON CONFLICT(code) DO UPDATE SET note=excluded.note",
+                    (code, (body.get('note') or '').strip(), now()))
+    c.commit()
+    c.close()
+    return {'ok': True, 'code': code}
+
+
+def fc_fav_list():
+    c = conn()
+    rows = [dict(x) for x in c.execute('SELECT code,note,ts FROM fc_fav ORDER BY ord, code')]
+    c.close()
+    return {'rows': rows}
 
 
 def do_undo(batch):
@@ -1305,7 +1441,13 @@ class H(SimpleHTTPRequestHandler):
             if u.path == '/api/fc/list':
                 g = lambda k, d='': q.get(k, [d])[0]
                 return self._json(api_fc_list(g('q'), g('sub'), g('ctrl'), g('lv'), g('vendor'), g('only_tip'),
-                                              g('limit', '200'), g('offset', '0')))
+                                              g('limit', '200'), g('offset', '0'), g('codes')))
+            if u.path == '/api/fc/history':
+                return self._json(fc_hist_list(q.get('limit', ['15'])[0]))
+            if u.path == '/api/fc/favs':
+                return self._json(fc_fav_list())
+            if u.path == '/api/fc/top':
+                return self._json(fc_top(q.get('limit', ['10'])[0]))
             if u.path == '/api/fc/detail':
                 return self._json(api_fc_detail(int(q.get('id', ['0'])[0])))
             if u.path == '/api/upd/status':
@@ -1365,6 +1507,12 @@ class H(SimpleHTTPRequestHandler):
                 if body.get('act') == 'del':
                     return self._json(fc_tip_del(body.get('id')))
                 return self._json(fc_tip_add(body))
+            if u.path == '/api/fc/hist':
+                return self._json(fc_hist_add(body))
+            if u.path == '/api/fc/hist_clear':
+                return self._json(fc_hist_clear())
+            if u.path == '/api/fc/fav':
+                return self._json(fc_fav(body))
             if u.path == '/api/upd/apply':
                 return self._json(upd_apply())
             if u.path == '/api/upd/zip':
