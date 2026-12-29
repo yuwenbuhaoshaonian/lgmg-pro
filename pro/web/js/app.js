@@ -951,7 +951,7 @@
       <div class="kv fkv" style="margin-top:8px">
         <div class="row"><div class="k">本地版本</div><div class="v">v${esc(c.local_ver)}</div></div>
         <div class="row"><div class="k">待更新文件</div><div class="v"><b>${c.n_diff}</b> 个${c.up_to_date ? '（已是最新）' : ''}</div></div>
-        <div class="row"><div class="k">生效方式</div><div class="v">${c.needs_restart ? '需重启服务（工具内自动重启）' : '刷新页面即生效'}</div></div>
+        <div class="row"><div class="k">生效方式</div><div class="v">${c.n_diff ? (c.needs_restart ? '需重启服务（工具内自动重启）' : '刷新页面即生效') : '无需重启（没有文件要换）'}</div></div>
         <div class="row"><div class="k">库结构</div><div class="v">${c.schema_up ? '<b>要升级</b>：更新前自动备份库，重启后迁移' : '不需要改库'}</div></div>
       </div>
       ${(c.edited || []).length ? `<div class="panelmsg"><b>注意：${c.edited.length} 个文件你在本地改过，更新会覆盖</b>
