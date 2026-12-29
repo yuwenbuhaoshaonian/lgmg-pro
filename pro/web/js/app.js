@@ -17,14 +17,14 @@
     bval: '', blast: null,
     pview: false, praw: '', pcols: null, pmap: [], prows: null,
     bmode: 'blank', bplan: null,
-    f: { meta: null, q: '', sub: '', ctrl: '', lv: '', vendor: '', onlyTip: false,
+    f: { meta: null, q: '', sub: '', set: 'v119', grp: '', gk: '', ctrl: '', lv: '', vendor: '', onlyTip: false,
          rows: [], total: 0, sel: null, detail: null, loading: false, tipBusy: false,
          hist: [], favs: [], top: [], aux: false, multi: false, asked: [], missing: [] },
     set: { st: null, chk: null, busy: false, msg: '', backups: null, zipName: '' },
     c: { meta: null, q: '', site: '', model: '', sys: '', status: '', tag: '', rows: [], total: 0, loading: false }
   };
 
-  /* 导航：设备 → 案例 → 故障码 → 资料 → 设置。
+  /* 导航：设备 → 案例 → 故障码 → 资料 → 设置，放在顶部横排（v1.2.0 按原版布局观改）。
      批量维护不是常用动作（用户 2026-12-29 定），从导航撤下放进设置页，避免误触。 */
   const NAV = [
     { key: 'device', label: '设备' },
@@ -40,12 +40,11 @@
         || (m.key === 'case' && S.view === 'case')
         || (m.key === 'fault' && S.view === 'fault') || (m.key === 'set' && S.view === 'set');
       const n = m.key === 'device' ? S.veh.length
-        : m.key === 'case' ? (S.c.meta ? S.c.meta.n : '案例')
-        : m.key === 'fault' ? (S.f.meta ? S.f.meta.n_total : '故障码')
-        : m.key === 'set' ? (S.set.st ? 'v' + S.set.st.app_ver : '设置')
+        : m.key === 'case' ? (S.c.meta ? S.c.meta.n : '')
+        : m.key === 'fault' ? (S.f.meta ? S.f.meta.n_total : '')
+        : m.key === 'set' ? (S.set.st ? 'v' + S.set.st.app_ver : '')
         : '未启用';
-      return `<div class="nav-i ${act ? 'on' : ''} ${on ? '' : 'dis'}" data-nav="${m.key}">
-        <span class="dot"></span>${esc(m.label)}<span class="n">${n}</span></div>`;
+      return `<div class="nav-i ${act ? 'on' : ''} ${on ? '' : 'dis'}" data-nav="${m.key}">${esc(m.label)}<span class="n">${n}</span></div>`;
     }).join('');
   }
   $('nav').addEventListener('click', e => {
@@ -725,12 +724,16 @@
     const toks = fTok();
     const multi = toks.length > 1 && toks.every(isCodeTok);
     f.multi = multi;
+    const kw = (f.q || '').trim();
+    // 有关键字/码时跨全部码源查；左侧选了码源或码段才按它过滤（这样查码不会被当前栏挡住）
+    const useSet = !multi && !kw;
     f.loading = true; renderFault();
     let r;
     try {
       r = multi
         ? await PRO.data.fcList({ codes: toks.join(' '), limit: 500 })
-        : await PRO.data.fcList({ q: f.q, sub: f.sub, ctrl: f.ctrl, lv: f.lv, vendor: f.vendor,
+        : await PRO.data.fcList({ q: f.q, set: useSet ? f.set : '', grp: useSet ? f.grp : '',
+            gk: f.gk, ctrl: f.ctrl, lv: f.lv, vendor: f.vendor,
             only_tip: f.onlyTip ? 1 : '', limit: 200, offset: offset || 0 });
     } catch (e) { f.loading = false; toast('故障码查询失败：' + e.message, 'warn'); return; }
     f.loading = false;
@@ -774,20 +777,40 @@
     } catch (e) { toast('明细加载失败：' + e.message, 'warn'); }
   }
 
+  /* 左栏：码源内的"码段块"卡片（一块一行、右侧条数），五合一 V1.19 里再按动力/电驱/电控分组 */
   function frailHtml() {
     const f = S.f, m = f.meta || {};
-    const subN = {}; (m.subs || []).forEach(s => subN[s.sub] = s);
-    const short = n => String(n || '')
-      .replace(/[（(]旧表遗留[）)]/g, ' · 旧')
-      .replace(/[·・]\s*旧表遗留/g, ' · 旧');
-    const item = (name, n) => `<div class="fit ${f.sub === name ? 'on' : ''}" data-sub="${esc(name)}" title="${esc(name + ((subN[name] || {}).panel ? '｜' + (subN[name] || {}).panel : ''))}">
-        <span class="fit-t">${esc(short(name))}</span><b>${n}</b></div>`;
-    const grp = (m.groups || []).map(g => `
-      <div class="fcat"><span>${esc(g.cat)}</span><b>${g.n}</b></div>
-      ${(g.subs || []).map(name => item(name, (subN[name] || {}).n || 0)).join('')}`).join('');
-    return `<div class="frail-hd">故障模块 <span class="mut">${(m.subs || []).length} 个部位</span></div>
-      <div class="fit allfit ${f.sub === '' ? 'on' : ''}" data-sub=""><span class="fit-t">全部部位</span><b>${m.n_total || 0}</b></div>
-      <div class="frail-scroll">${grp || '<div class="mut" style="padding:8px">没有部位数据</div>'}</div>`;
+    const sets = m.sets || [];
+    if (!sets.length) return `<div class="frail-hd">码段模块</div><div class="mut" style="padding:10px">没有故障码数据</div>`;
+    const row = g => `<div class="gcard ${f.grp === g.gid && f.set ? 'on' : ''}" data-grp="${esc(g.gid)}"
+        title="${esc((g.full || g.name) + (g.range ? '｜' + g.range : '') + (g.note ? '｜' + g.note : ''))}">
+      <div class="gr"><span class="arw">▸</span><span class="gt">${esc(g.name)}</span><span class="gn">${g.n}</span></div>
+      ${(g.panel || g.range || g.note) ? `<div class="gs">${esc(g.panel || '')}${g.panel && (g.range || g.note) ? ' · ' : ''}${esc(g.range || g.note || '')}</div>` : ''}
+    </div>`;
+    const range = g => g.range || '';
+    sets.forEach(s => (s.grps || []).forEach(g => { g.range = range(g); }));
+    const cats = ['动力', '电驱', '电控', '其他'];
+    let hd, body;
+    if (f.set === '') {                       // 全部：按码源分段列
+      const tot = sets.reduce((a, s) => a + s.n, 0);
+      hd = `全部码源 <span class="mut">${sets.length} 个来源</span>`;
+      body = `<div class="gcard all ${!f.grp ? 'on' : ''}" data-grp=""><div class="gr"><span class="arw">▸</span><span class="gt">全部故障码</span><span class="gn">${tot}</span></div></div>`
+        + sets.map(s => `<div class="fcat"><span>${esc(s.name)}</span><b>${s.n}</b></div>` + (s.grps || []).map(row).join('')).join('');
+    } else {
+      const cur = sets.find(s => s.key === f.set) || sets[0];
+      hd = `${esc(cur.name)} <span class="mut">${cur.grps.length} 个码段块</span>`;
+      const all = `<div class="gcard all ${!f.grp ? 'on' : ''}" data-grp=""><div class="gr"><span class="arw">▸</span><span class="gt">全部</span><span class="gn">${cur.n}</span></div></div>`;
+      body = all + (cur.key === 'v119'
+        ? cats.map(cat => {
+            const gs = (cur.grps || []).filter(g => (g.cat || '其他') === cat);
+            if (!gs.length) return '';
+            return `<div class="fcat"><span>${cat}</span><b>${gs.reduce((a, b) => a + (b.n || 0), 0)}</b></div>` + gs.map(row).join('');
+          }).join('')
+        : (cur.grps || []).map(row).join(''));
+    }
+    const note = (f.q || '').trim() && !f.multi
+      ? '<div class="frail-note">正在全码源搜索，左栏选择暂不生效</div>' : '';
+    return `<div class="frail-hd">${hd}</div>${note}<div class="frail-scroll">${body}</div>`;
   }
 
   function renderFault() {
@@ -801,12 +824,17 @@
       || '<span class="mut">还不够，多查几次才有</span>';
     const favRow = (f.favs || []).map(x => `<span class="fchip2 fav" data-q="${esc(x.code)}" data-unfav="${esc(x.code)}" title="点一下查，右侧 × 取消常用">${esc(x.code)}<i class="unfav" data-unfav="${esc(x.code)}">×</i></span>`).join('')
       || '<span class="mut">在右侧详情里点「☆ 设为常用」</span>';
+    // 码源横排（对齐第一代：导航下一行直接选"哪个来源的码"，五合一 V1.19 排最前、默认选中）
+    const setsRow = (m.sets || []).map(s => `<span class="fs ${f.set === s.key ? 'on' : ''}" data-set="${esc(s.key)}"
+        title="${esc(s.name + ' ' + s.n + ' 条' + (s.grps ? '｜' + s.grps.length + ' 个码段块' : ''))}">${esc(s.name)}<b>${s.n}</b></span>`).join('')
+      + `<span class="fs ${f.set === '' ? 'on' : ''}" data-set="">全部<b>${m.n_total || 0}</b></span>`;
 
     const mb = f.multi ? `<div class="panelmsg"><b>多码查询：要了 ${f.asked.length} 条，找到 ${rows.length} 条</b>
       ${f.missing.length ? `<span class="ws miss">查不到：${esc(f.missing.join('、'))}</span>` : ''}
       <div class="mut">同一部位（区块）里的多个码往往指向同一套回路，先按部位归堆看根因</div></div>` : '';
 
     $('faultView').innerHTML = `
+    <div class="fsets">${setsRow}</div>
     <div class="fhead">
       <div class="fsearch">
         <input id="fq" class="fq" value="${esc(f.q)}" placeholder="贴故障码，可一次贴多个（空格/逗号/换行分隔）；也可搜名称、DBC 变量、部位　例：3322　21-0 27-1　放电电流">
@@ -870,7 +898,7 @@
     $('faultView').querySelectorAll('.fchip2').forEach(c => {
       c.onclick = ev => {
         if (ev.target.classList.contains('unfav')) return;
-        S.f.q = c.dataset.q; S.f.sub = ''; S.f.sel = null; S.f.detail = null; go();
+        S.f.q = c.dataset.q; S.f.grp = ''; S.f.sel = null; S.f.detail = null; go();
       };
     });
     $('faultView').querySelectorAll('.unfav').forEach(x => {
@@ -887,7 +915,7 @@
       if (r.ok) { S.f.hist = []; S.f.top = []; renderFault(); toast('历史已清空', 'ok'); }
     };
     $('fctrl').onchange = async e => {
-      S.f.ctrl = e.target.value; S.f.sub = ''; S.f.sel = null; S.f.detail = null;
+      S.f.ctrl = e.target.value; S.f.grp = ''; S.f.sel = null; S.f.detail = null;
       try { S.f.meta = await PRO.data.fcMeta(S.f.ctrl); } catch (err) {}
       loadFault(0);
     };
@@ -896,10 +924,18 @@
     $('ftip').onchange = e => { S.f.onlyTip = e.target.checked; loadFault(0); };
     $('fReset').onclick = () => {
       S.f.q = S.f.sub = S.f.ctrl = S.f.lv = S.f.vendor = ''; S.f.onlyTip = false;
+      S.f.set = 'v119'; S.f.grp = ''; S.f.sel = null; S.f.detail = null;
       loadFault(0);
     };
-    $('faultView').querySelectorAll('.fit').forEach(c => c.onclick = () => {
-      S.f.sub = c.dataset.sub; S.f.sel = null; S.f.detail = null; loadFault(0);
+    $('faultView').querySelectorAll('[data-set]').forEach(c => c.onclick = () => {
+      S.f.set = c.dataset.set; S.f.grp = ''; S.f.sel = null; S.f.detail = null;
+      S.f.q = ''; loadFault(0);
+    });
+    $('faultView').querySelectorAll('.gcard').forEach(c => c.onclick = () => {
+      if (!S.f.set) { toast('先在上面选一个码源，再点码段块', 'warn'); return; }
+      S.f.grp = c.dataset.grp || ''; S.f.sel = null; S.f.detail = null; S.f.q = '';
+      S.f.gk = S.f.set === 'v119' ? 'block' : 'sheet';
+      loadFault(0);
     });
     $('faultView').querySelectorAll('.frow').forEach(tr => tr.onclick = () => selectFault(+tr.dataset.id));
     const mo = $('fMore');
@@ -1574,9 +1610,11 @@
 
   async function boot() {
     if (PRO.applyI18n) PRO.applyI18n(document);
-    // 支持带条件打开：?sub=部位&ctrl=控制器&q=关键词&code=故障码（便于收藏/发链接）
+    // 支持带条件打开：?set=码源&grp=码段块&ctrl=控制器&q=关键词&code=故障码（便于收藏/发链接）
     try {
       const sp = new URLSearchParams(location.search);
+      if (sp.get('set')) S.f.set = sp.get('set');
+      if (sp.get('grp')) { S.f.grp = sp.get('grp'); S.f.gk = sp.get('gk') || 'sheet'; }
       if (sp.get('sub')) S.f.sub = sp.get('sub');
       if (sp.get('ctrl')) S.f.ctrl = sp.get('ctrl');
       if (sp.get('q')) S.f.q = sp.get('q');
