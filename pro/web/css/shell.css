@@ -175,3 +175,36 @@ tr.frow.on td{background:#FFF6F6}
 .updhis{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
 .updhis summary{cursor:pointer;font-size:12.5px;color:#334}
 .hisrow{margin:8px 0 0 4px;font-size:12.5px;line-height:1.6}
+
+/* ================= 案例页签（v1.0.0） ================= */
+.czc{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin-top:9px;cursor:pointer}
+.czc:hover{border-color:#C8102E}
+.czc-h{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.czno{font:12px/1 ui-monospace,Menlo,monospace;background:#F3F4F6;border:1px solid #E5E7EB;border-radius:6px;padding:3px 6px;color:#4B5563}
+.czt{font-size:15px;font-weight:600;line-height:1.45;flex:1;min-width:0}
+.czc-m{display:flex;gap:9px;flex-wrap:wrap;align-items:center;font-size:12px;margin-top:6px}
+.czb{background:#FDECEF;color:#B4121B;border-radius:20px;padding:1px 8px;font-size:11.5px}
+.czc-s{font-size:12.5px;color:#4B5563;margin-top:6px;line-height:1.5}
+.czc-f{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:12px}
+.czcode{font:12px/1 ui-monospace,Menlo,monospace;background:#FFFBEE;border:1px solid #F5E4B8;color:#8A3A00;border-radius:5px;padding:2px 6px}
+.czp{font-size:13.5px;color:#1B1F24;line-height:1.65;background:#FBFBFC;border:1px solid var(--line);border-radius:9px;padding:9px 11px;white-space:pre-wrap}
+.czfc{display:flex;gap:9px;align-items:center;flex-wrap:wrap;padding:7px 0;border-bottom:1px dashed #EEE}
+.czfc:last-child{border-bottom:0}
+.cztl{border-left:2px solid #E5E7EB;margin-left:6px;padding-left:12px}
+.czstep{display:flex;gap:9px;padding:8px 0}
+.czsn{flex:0 0 auto;width:20px;height:20px;border-radius:50%;background:#F3F4F6;color:#5B6270;font-size:12px;display:flex;align-items:center;justify-content:center}
+.czsb{font-size:13.5px;line-height:1.6;min-width:0}
+.czph{display:flex;gap:9px;flex-wrap:wrap}
+.czph figure{margin:0;border:1px solid var(--line);border-radius:9px;overflow:hidden;width:168px}
+.czph img{display:block;width:100%;height:126px;object-fit:cover;background:#F3F4F6}
+.czph figcaption{font-size:11px;color:#6B7280;padding:4px 6px}
+.czrow{display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+.czrow input,.czrow select{border:1px solid var(--line);border-radius:7px;padding:6px 8px;font:13px/1.4 inherit;background:#fff;min-width:0}
+.czrn{width:20px;text-align:center;color:#98A1AC;font-size:12px}
+.btn.del{padding:4px 8px;font-size:12px;color:#B4121B;border-color:#F3D2D6;background:#fff}
+.frow2{display:flex;gap:10px;flex-wrap:wrap}
+.frow2>.f{flex:1;min-width:180px}
+#caseView .f{margin-bottom:9px}
+#caseView .f label{display:block;font-size:12px;font-weight:600;color:#4B5563;margin-bottom:5px}
+#caseView .f input,#caseView .f textarea,#caseView .f select{width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:13.5px/1.5 inherit;background:#fff;box-sizing:border-box}
+#caseView .f textarea{min-height:64px;resize:vertical}
