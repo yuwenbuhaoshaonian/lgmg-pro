@@ -18,7 +18,7 @@ ACTOR = '黄兼顺'
 LIMA = datetime.timezone(datetime.timedelta(hours=-5))
 
 # ---------------- 在线更新（v0.9）：git 当发布源，工具内自己更新 ----------------
-APP_VER = '0.9.0'            # 程序版本（界面右上角显示的就是它，唯一来源）
+APP_VER = '0.9.1'            # 程序版本（界面右上角显示的就是它，唯一来源）
 DB_SCHEMA = 9                # 库结构版本；只有远端 manifest.schema 比它大才需要动库
 VER_FILE = os.path.join(ROOT, 'version.json')   # 本机代码指纹：当前版本 + 每个文件的 sha256
 CFG_FILE = os.path.join(ROOT, 'upd.json')       # 更新源地址（设置页可改）
