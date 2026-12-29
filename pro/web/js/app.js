@@ -18,24 +18,28 @@
     pview: false, praw: '', pcols: null, pmap: [], prows: null,
     bmode: 'blank', bplan: null,
     f: { meta: null, q: '', sub: '', ctrl: '', lv: '', vendor: '', onlyTip: false,
-         rows: [], total: 0, sel: null, detail: null, loading: false, tipBusy: false },
+         rows: [], total: 0, sel: null, detail: null, loading: false, tipBusy: false,
+         hist: [], favs: [], top: [], aux: false, multi: false, asked: [], missing: [] },
     set: { st: null, chk: null, busy: false, msg: '', backups: null, zipName: '' },
     c: { meta: null, q: '', site: '', model: '', sys: '', status: '', tag: '', rows: [], total: 0, loading: false }
   };
 
+  /* 导航：设备 → 案例 → 故障码 → 资料 → 设置。
+     批量维护不是常用动作（用户 2026-12-29 定），从导航撤下放进设置页，避免误触。 */
   const NAV = [
-    { key: 'device', label: '设备' }, { key: 'batch', label: '批量维护' },
-    { key: 'case', label: '案例' }, { key: 'fault', label: '故障码' },
-    { key: 'doc', label: '资料' }, { key: 'set', label: '设置' }
+    { key: 'device', label: '设备' },
+    { key: 'case', label: '案例' },
+    { key: 'fault', label: '故障码' },
+    { key: 'doc', label: '资料' },
+    { key: 'set', label: '设置' }
   ];
   function renderNav() {
     $('nav').innerHTML = NAV.map(m => {
-      const on = ['device', 'batch', 'case', 'fault', 'set'].includes(m.key);
-      const act = (m.key === 'device' && S.view === 'list') || (m.key === 'batch' && S.view === 'batch')
+      const on = ['device', 'case', 'fault', 'set'].includes(m.key);
+      const act = (m.key === 'device' && S.view === 'list')
         || (m.key === 'case' && S.view === 'case')
         || (m.key === 'fault' && S.view === 'fault') || (m.key === 'set' && S.view === 'set');
       const n = m.key === 'device' ? S.veh.length
-        : m.key === 'batch' ? [...Object.values(S.pending)].filter(x => x > 0).length
         : m.key === 'case' ? (S.c.meta ? S.c.meta.n : '案例')
         : m.key === 'fault' ? (S.f.meta ? S.f.meta.n_total : '故障码')
         : m.key === 'set' ? (S.set.st ? 'v' + S.set.st.app_ver : '设置')
@@ -47,7 +51,6 @@
   $('nav').addEventListener('click', e => {
     const d = e.target.closest('[data-nav]'); if (!d) return;
     if (d.dataset.nav === 'device') showList();
-    if (d.dataset.nav === 'batch') showBatch();
     if (d.dataset.nav === 'case') showCase();
     if (d.dataset.nav === 'fault') showFault();
     if (d.dataset.nav === 'set') showSet();
@@ -680,35 +683,60 @@
     a.download = '设备列表_' + rows.length + '台.csv'; a.click();
   }
 
-  /* ---------------- 故障码（v0.8）----------------
+  /* ---------------- 故障码（v1.1）----------------
      核心：部位 = 故障码所在区块小标题（同码不同区块代表不同部件坏了）。
-     页面结构：上排筛选 → 部位 chips → 左列表（码/名称/等级/整车等级/供应商/经验数） + 右详情（厂家事实 + 现场经验） */
+     v1.1 布局（借第一代的长处，用户 2026-12-29 指）：
+       顶部一个大搜索框（支持一次贴多个码）→ 查询历史 / 最常查 / 常用码 三行chips
+       → 左侧模块栏（按系统大类分组、组内按最小码排序）→ 中间列表 → 右侧详情（厂家事实 + 现场经验）
+     和案例页刻意做成两种样子：案例是卡片流，故障码是"左栏+表"。 */
   const lvName = n => (n === 1 ? '一级' : n === 2 ? '二级' : n === 3 ? '三级' : '');
+  const isCodeTok = s => /^[A-Za-z]{0,3}\d{1,6}([-.]\d{1,3})?$/.test(s);
 
   async function showFault() {
     S.view = 'fault';
     $('listView').style.display = 'none'; $('batchView').style.display = 'none';
     $('detailView').style.display = 'none'; $('setView').style.display = 'none';
+    $('caseView').style.display = 'none';
     $('faultView').style.display = 'block';
     if (!S.f.meta) {
       try { S.f.meta = await PRO.data.fcMeta(S.f.ctrl); }
-      catch (e) { S.f.meta = { subs: [], ctrl: [], vendors: [], levels: [], n_total: 0 }; toast('故障码口径加载失败：' + e.message, 'warn'); }
+      catch (e) { S.f.meta = { subs: [], groups: [], ctrl: [], vendors: [], levels: [], n_total: 0 }; toast('故障码口径加载失败：' + e.message, 'warn'); }
     }
+    if (!S.f.aux) await loadFcAux();
+    // 深链带 ?code=xxxx 时，先把搜索框填成这个码，否则它排在第 200 条之外就不显示
+    if (S.f.pickCode && !S.f.q) S.f.q = S.f.pickCode;
     renderNav();
     await loadFault(0);
   }
 
+  async function loadFcAux() {
+    const f = S.f;
+    try {
+      const [h, v, t] = await Promise.all([PRO.data.fcHistory(12), PRO.data.fcFavs(), PRO.data.fcTop(8)]);
+      f.hist = (h.rows || []); f.favs = (v.rows || []); f.top = (t.rows || []);
+    } catch (e) { f.hist = []; f.favs = []; f.top = []; }
+    f.aux = true;
+  }
+
+  function fTok() { return (S.f.q || '').split(/[\s,;，；、]+/).filter(Boolean); }
+
   async function loadFault(offset) {
     const f = S.f;
+    const toks = fTok();
+    const multi = toks.length > 1 && toks.every(isCodeTok);
+    f.multi = multi;
     f.loading = true; renderFault();
     let r;
     try {
-      r = await PRO.data.fcList({ q: f.q, sub: f.sub, ctrl: f.ctrl, lv: f.lv, vendor: f.vendor,
-        only_tip: f.onlyTip ? 1 : '', limit: 200, offset: offset || 0 });
+      r = multi
+        ? await PRO.data.fcList({ codes: toks.join(' '), limit: 500 })
+        : await PRO.data.fcList({ q: f.q, sub: f.sub, ctrl: f.ctrl, lv: f.lv, vendor: f.vendor,
+            only_tip: f.onlyTip ? 1 : '', limit: 200, offset: offset || 0 });
     } catch (e) { f.loading = false; toast('故障码查询失败：' + e.message, 'warn'); return; }
     f.loading = false;
     if (offset) f.rows = f.rows.concat(r.rows || []); else f.rows = r.rows || [];
     f.total = r.total || 0;
+    f.asked = r.asked || []; f.missing = r.missing || [];
     if (f.sel && !f.rows.find(x => x.id === f.sel.id)) { f.sel = null; f.detail = null; }
     renderFault();
     renderNav();
@@ -717,6 +745,22 @@
       f.pickCode = '';
       if (t) await selectFault(t.id);
     }
+    // 只在"主动查了码"时记历史，纯关键字搜索不进榜（历史是码的回溯，不是搜索日志）
+    if (!offset && (multi || isCodeTok((f.q || '').trim()))) {
+      logHist((f.q || '').trim(), multi ? '多码' : '单码', f.total);
+    }
+  }
+
+  async function logHist(q, kind, n) {
+    if (!q) return;
+    try {
+      await PRO.data.fcHist({ q, kind, n_hit: n || 0 });
+      const h = await PRO.data.fcHistory(12);
+      S.f.hist = h.rows || [];
+      const t = await PRO.data.fcTop(8);
+      S.f.top = t.rows || [];
+      renderFault();
+    } catch (e) { /* 历史写失败不影响查询 */ }
   }
 
   async function selectFault(id) {
@@ -730,16 +774,51 @@
     } catch (e) { toast('明细加载失败：' + e.message, 'warn'); }
   }
 
-  function renderFault() {
-    const f = S.f, m = f.meta || { subs: [], ctrl: [], vendors: [], levels: [], n_total: 0 };
-    const selId = f.sel ? f.sel.id : 0;
-    const chips = `<span class="fchip ${f.sub === '' ? 'on' : ''}" data-sub="">全部部位<b>${m.n_total || 0}</b></span>`
-      + (m.subs || []).map(s => `<span class="fchip ${f.sub === s.sub ? 'on' : ''}" data-sub="${esc(s.sub)}" title="${esc(s.panel || '')}">${esc(s.sub)}<b>${s.n}</b></span>`).join('');
+  function frailHtml() {
+    const f = S.f, m = f.meta || {};
+    const subN = {}; (m.subs || []).forEach(s => subN[s.sub] = s);
+    const short = n => String(n || '')
+      .replace(/[（(]旧表遗留[）)]/g, ' · 旧')
+      .replace(/[·・]\s*旧表遗留/g, ' · 旧');
+    const item = (name, n) => `<div class="fit ${f.sub === name ? 'on' : ''}" data-sub="${esc(name)}" title="${esc(name + ((subN[name] || {}).panel ? '｜' + (subN[name] || {}).panel : ''))}">
+        <span class="fit-t">${esc(short(name))}</span><b>${n}</b></div>`;
+    const grp = (m.groups || []).map(g => `
+      <div class="fcat"><span>${esc(g.cat)}</span><b>${g.n}</b></div>
+      ${(g.subs || []).map(name => item(name, (subN[name] || {}).n || 0)).join('')}`).join('');
+    return `<div class="frail-hd">故障模块 <span class="mut">${(m.subs || []).length} 个部位</span></div>
+      <div class="fit allfit ${f.sub === '' ? 'on' : ''}" data-sub=""><span class="fit-t">全部部位</span><b>${m.n_total || 0}</b></div>
+      <div class="frail-scroll">${grp || '<div class="mut" style="padding:8px">没有部位数据</div>'}</div>`;
+  }
 
+  function renderFault() {
+    const f = S.f, m = f.meta || { subs: [], groups: [], ctrl: [], vendors: [], levels: [], n_total: 0 };
     const rows = f.rows || [];
+    const selId = f.sel ? f.sel.id : 0;
+    const chip = (q, label, kind) => `<span class="fchip2" data-q="${esc(q)}" title="${esc(label || q)}">${esc(q)}${kind ? `<i>${esc(kind)}</i>` : ''}</span>`;
+    const histRow = (f.hist || []).slice(0, 10).map(h => chip(h.q, (h.ts || '').slice(5, 16) + (h.times > 1 ? ` · 查过 ${h.times} 次` : ''), h.kind === '多码' ? '多' : '')).join('')
+      || '<span class="mut">查一次码就记一条</span>';
+    const topRow = (f.top || []).filter(x => x.n > 1).slice(0, 8).map(x => chip(x.q, '查过 ' + x.n + ' 次', '×' + x.n)).join('')
+      || '<span class="mut">还不够，多查几次才有</span>';
+    const favRow = (f.favs || []).map(x => `<span class="fchip2 fav" data-q="${esc(x.code)}" data-unfav="${esc(x.code)}" title="点一下查，右侧 × 取消常用">${esc(x.code)}<i class="unfav" data-unfav="${esc(x.code)}">×</i></span>`).join('')
+      || '<span class="mut">在右侧详情里点「☆ 设为常用」</span>';
+
+    const mb = f.multi ? `<div class="panelmsg"><b>多码查询：要了 ${f.asked.length} 条，找到 ${rows.length} 条</b>
+      ${f.missing.length ? `<span class="ws miss">查不到：${esc(f.missing.join('、'))}</span>` : ''}
+      <div class="mut">同一部位（区块）里的多个码往往指向同一套回路，先按部位归堆看根因</div></div>` : '';
+
     $('faultView').innerHTML = `
-    <div class="tools">
-      <input id="fq" placeholder="搜 故障码 / 名称 / DBC / 部位" value="${esc(f.q)}" style="width:270px">
+    <div class="fhead">
+      <div class="fsearch">
+        <input id="fq" class="fq" value="${esc(f.q)}" placeholder="贴故障码，可一次贴多个（空格/逗号/换行分隔）；也可搜名称、DBC 变量、部位　例：3322　21-0 27-1　放电电流">
+        <button class="btn pri" id="fqGo">查询</button>
+        ${f.q ? '<button class="btn" id="fqClear">清空</button>' : ''}
+      </div>
+      <div class="frow2"><span class="tag">查询历史</span>${histRow}
+        ${(f.hist || []).length ? '<button class="btn mini" id="fHistClear">清历史</button>' : ''}</div>
+      <div class="frow2"><span class="tag">最常查</span>${topRow}</div>
+      <div class="frow2"><span class="tag">常用码</span>${favRow}</div>
+    </div>
+    <div class="ftools2">
       <select id="fctrl"><option value="">全部控制器</option>${(m.ctrl || []).map(c =>
         `<option value="${esc(c.id)}" ${f.ctrl === c.id ? 'selected' : ''}>${esc(c.id)}（${c.n}）</option>`).join('')}</select>
       <select id="flv"><option value="">全部等级</option>
@@ -751,9 +830,10 @@
       <button class="btn" id="fReset">清空条件</button>
       <div class="count">共 <b>${f.total}</b> 条 · 已列 <b>${rows.length}</b>${f.loading ? ' · 查询中…' : ''}</div>
     </div>
-    <div class="fchips">${chips}</div>
-    <div class="fsplit">
-      <div class="flist card">
+    ${mb}
+    <div class="fmain">
+      <aside class="frail">${frailHtml()}</aside>
+      <section class="flist card">
         <table>
           <thead><tr>
             <th style="width:64px">码</th><th>故障名称 / 部位</th>
@@ -762,7 +842,7 @@
           </tr></thead>
           <tbody>${rows.length ? rows.map(r => `<tr class="frow ${r.id === selId ? 'on' : ''}" data-id="${r.id}">
             <td><span class="code">${esc(r.code)}</span></td>
-            <td>${esc(r.name_cn)}<div class="mut fsub">${esc(r.subsys || '—')}</div></td>
+            <td>${esc(r.name_cn)}<div class="mut fsub">${esc(r.subsys || '未分部位')}</div></td>
             <td>${r.level_num ? `<span class="lv l${r.level_num}">${lvName(r.level_num)}</span>` : `<span class="mut">${esc(r.level_raw || '—')}</span>`}</td>
             <td>${r.veh_lv ? esc(r.veh_lv) : '<span class="mut">—</span>'}</td>
             <td class="mut hide-s">${esc(r.vendor || '—')}</td>
@@ -770,14 +850,41 @@
           </tr>`).join('') : `<tr><td colspan="6" class="empty">${f.loading ? '查询中…' : '没有符合条件的故障码'}</td></tr>`}</tbody>
         </table>
         ${rows.length < f.total ? `<div class="fmore"><button class="btn" id="fMore">加载更多（还有 ${f.total - rows.length} 条）</button></div>` : ''}
-      </div>
-      <div class="fside" id="fside">${sideHtml()}</div>
+      </section>
+      <aside class="fside" id="fside">${sideHtml()}</aside>
     </div>`;
 
-    $('fq').oninput = e => {
+    const go = () => loadFault(0);
+    const q = $('fq');
+    q.oninput = e => {
       S.f.q = e.target.value;
       clearTimeout(S.f._t);
-      S.f._t = setTimeout(() => loadFault(0).then(() => { const n = $('fq'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }), 260);
+      // 一个码时边打边查；贴了多个码就等回车/点查询，免得半截码乱查
+      if (fTok().length > 1) return;
+      S.f._t = setTimeout(() => loadFault(0).then(() => { const n = $('fq'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }), 300);
+    };
+    q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } };
+    $('fqGo').onclick = go;
+    const qc = $('fqClear');
+    if (qc) qc.onclick = () => { S.f.q = ''; S.f.sel = null; S.f.detail = null; go(); };
+    $('faultView').querySelectorAll('.fchip2').forEach(c => {
+      c.onclick = ev => {
+        if (ev.target.classList.contains('unfav')) return;
+        S.f.q = c.dataset.q; S.f.sub = ''; S.f.sel = null; S.f.detail = null; go();
+      };
+    });
+    $('faultView').querySelectorAll('.unfav').forEach(x => {
+      x.onclick = async ev => {
+        ev.stopPropagation();
+        const r = await PRO.data.fcFav({ act: 'del', code: x.dataset.unfav });
+        if (r.ok) { toast('已从常用码移除', 'ok'); await loadFcAux(); renderFault(); }
+      };
+    });
+    const hc = $('fHistClear');
+    if (hc) hc.onclick = async () => {
+      if (!confirm('清空查询历史？（只是查过的记录，不影响码和案例）')) return;
+      const r = await PRO.data.fcHistClear();
+      if (r.ok) { S.f.hist = []; S.f.top = []; renderFault(); toast('历史已清空', 'ok'); }
     };
     $('fctrl').onchange = async e => {
       S.f.ctrl = e.target.value; S.f.sub = ''; S.f.sel = null; S.f.detail = null;
@@ -791,7 +898,7 @@
       S.f.q = S.f.sub = S.f.ctrl = S.f.lv = S.f.vendor = ''; S.f.onlyTip = false;
       loadFault(0);
     };
-    $('faultView').querySelectorAll('.fchip').forEach(c => c.onclick = () => {
+    $('faultView').querySelectorAll('.fit').forEach(c => c.onclick = () => {
       S.f.sub = c.dataset.sub; S.f.sel = null; S.f.detail = null; loadFault(0);
     });
     $('faultView').querySelectorAll('.frow').forEach(tr => tr.onclick = () => selectFault(+tr.dataset.id));
@@ -823,11 +930,15 @@
     ];
     const same = (d.same_code || []).filter(x => x.id !== d.id);
     const tips = d.tips || [];
+    const isFav = (S.f.favs || []).some(x => String(x.code).toUpperCase() === String(d.code).toUpperCase());
     return `
     <div class="card fdet">
       <div class="fdet-head">
         <div class="fdet-t"><span class="code big">${esc(d.code)}</span> ${esc(d.name_cn)}</div>
-        <div class="mut">${esc(d.subsys || '未分部位')} · 供应商 ${esc(d.vendor || '—')}</div>
+        <div class="favline">
+          <span class="mut">${esc(d.subsys || '未分部位')} · 供应商 ${esc(d.vendor || '—')}</span>
+          <button class="btn mini" data-fav="${esc(d.code)}" data-on="${isFav ? 1 : 0}">${isFav ? '★ 已常用' : '☆ 设为常用'}</button>
+        </div>
       </div>
       ${d.panel_msg ? `<div class="panelmsg"><b>仪表提示：${esc(d.panel_msg)}</b><div class="mut">照这个提示跟客户/司机对表，能确认他报的就是这条码</div></div>` : ''}
       ${dict.note ? `<div class="dict-note">字典备注：${esc(dict.note)}</div>` : ''}
@@ -852,6 +963,14 @@
     const side = $('fside');
     if (!side) return;
     side.querySelectorAll('[data-jump]').forEach(a => a.onclick = () => selectFault(+a.dataset.jump));
+    side.querySelectorAll('[data-fav]').forEach(b => b.onclick = async () => {
+      const code = b.dataset.fav, on = b.dataset.on === '1';
+      const r = await PRO.data.fcFav({ act: on ? 'del' : 'add', code });
+      if (r.ok) {
+        toast(on ? '已取消常用' : '已设为常用（下次在顶部常用码里直接点）', 'ok');
+        await loadFcAux(); renderFault();
+      } else toast(r.msg || '操作失败', 'warn');
+    });
     side.querySelectorAll('[data-deltip]').forEach(b => b.onclick = async () => {
       if (!confirm('删掉这条现场经验？（只停用，不物理删除，可追溯）')) return;
       const r = await PRO.data.fcTip({ act: 'del', id: +b.dataset.deltip });
@@ -912,6 +1031,11 @@
     const c = S.c, m = c.meta || {};
     const opt = (arr, cur) => (arr || []).map(x => `<option value="${esc(x)}"${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('');
     $('caseView').innerHTML = `
+    <div class="casehead">
+      <div class="ch-l"><b>故障案例</b><span class="mut">一次维修 = 一条案例 · 这里攒的是人的经验，故障码页存的是码的事实</span></div>
+      <div class="ch-r">共 <b>${c.total}</b> 条${m.n_open ? ` · 未闭环 <b>${m.n_open}</b>` : ''}
+        <button class="btn pri" id="cNew" style="margin-left:12px">＋ 新建案例</button></div>
+    </div>
     <div class="tools">
       <input id="cq" placeholder="搜标题 / 现象 / 原因 / 措施 / VIN / 编号" value="${esc(c.q)}">
       <select id="cSite"><option value="">全部矿区</option>${opt(m.site, c.site)}</select>
@@ -919,8 +1043,7 @@
       <select id="cSys"><option value="">全部系统</option>${opt(m.sys, c.sys)}</select>
       <select id="cStatus"><option value="">全部状态</option>${opt(m.status, c.status)}</select>
       <button class="btn" id="cReset">清空</button>
-      <button class="btn pri" id="cNew">＋ 新建案例</button>
-      <div class="count">共 <b>${c.total}</b> 条${m.n_open ? ` · 未闭环 <b>${m.n_open}</b>` : ''}</div>
+      <div class="count">${c.loading ? '读取中…' : '按发生日期倒序'}</div>
     </div>
     ${c.loading ? '<div class="card"><div class="empty">正在读案例…</div></div>' : (c.rows.length ? c.rows.map(r => `
       <div class="card czc" data-case="${esc(r.id)}">
@@ -1260,6 +1383,13 @@
     ${S.set.msg ? `<div class="panelmsg"><b>${esc(S.set.msg)}</b></div>` : ''}
 
     <div class="card" style="padding:14px 16px;margin-bottom:12px">
+      <div class="sect" style="margin-top:0">批量维护（不常用，放这里避免误触）</div>
+      <div class="mut">多字段同屏改一列车；只改选中的格，改完可整批撤销。进页面后点左上「设备」或下面的按钮回来。</div>
+      <div style="margin-top:8px"><button class="btn" id="goBatch">打开批量维护
+        ${[...Object.values(S.pending)].filter(x => x > 0).length ? `（还有 ${[...Object.values(S.pending)].filter(x => x > 0).length} 台有缺项）` : ''}</button></div>
+    </div>
+
+    <div class="card" style="padding:14px 16px;margin-bottom:12px">
       <div class="sect" style="margin-top:0">更新源（manifest.json 的地址）</div>
       <div style="display:flex;gap:8px;align-items:center">
         <input id="updUrl" style="flex:1" value="${esc(st.url || '')}" placeholder="https://raw.githubusercontent.com/账号/仓库/分支/pro/manifest.json">
@@ -1319,6 +1449,8 @@
     </div>`;
 
     const ck = $('updCheck');
+    const gb = $('goBatch');
+    if (gb) gb.onclick = () => showBatch();
     if (ck) ck.onclick = () => setBusy(async () => {
       S.set.chk = await PRO.data.updCheck();
       S.set.msg = S.set.chk.ok ? '' : (S.set.chk.msg || '检查失败');
@@ -1470,6 +1602,7 @@
       if (s && s.app_ver) { const vt = $('verTag'); if (vt) vt.textContent = 'v' + s.app_ver; S.set.st = s; renderNav(); }
     } catch (e) {}
     try { S.f.meta = await PRO.data.fcMeta(''); renderNav(); } catch (e) {}
+    try { S.c.meta = await PRO.data.caseMeta(); renderNav(); } catch (e) {}
     $('tb').addEventListener('click', e => { const tr = e.target.closest('.vrow'); if (tr) openDetail(tr.dataset.sid); });
     $('q').addEventListener('input', e => { S.q = e.target.value; renderList(); });
     $('fProj').addEventListener('change', e => { S.proj = e.target.value; renderList(); });
