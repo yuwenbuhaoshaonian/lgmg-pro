@@ -937,8 +937,10 @@
       <div style="display:flex;gap:8px;align-items:center">
         <input id="updUrl" style="flex:1" value="${esc(st.url || '')}" placeholder="https://raw.githubusercontent.com/账号/仓库/分支/pro/manifest.json">
         <button class="btn" id="updUrlSave" ${S.set.busy ? 'disabled' : ''}>保存地址</button>
+        <button class="btn" id="updUrlReset" ${S.set.busy ? 'disabled' : ''}>恢复默认</button>
       </div>
-      <div class="mut" style="margin-top:6px">只在换仓库/换分支时才需要改。仓库里的 pro/ 目录由发布脚本生成，只放代码不放数据。</div>
+      <div class="mut" style="margin-top:6px">只在换仓库/换分支时才需要改。仓库里的 pro/ 目录由发布脚本生成，只放代码不放数据。
+        默认同时查 jsDelivr 与 GitHub raw 两个源、取版本高的那个（raw 的 CDN 会缓存旧清单，所以默认不单用 raw）。</div>
     </div>
 
     ${c ? (c.ok ? `
@@ -1002,6 +1004,12 @@
       S.set.msg = r.ok ? '更新源已保存：' + r.url : (r.msg || '保存失败');
       S.set.st = await PRO.data.updStatus();
     }, '正在保存更新源…');
+    const rs = $('updUrlReset');
+    if (rs) rs.onclick = () => setBusy(async () => {
+      const r = await PRO.data.updCfg('');
+      S.set.msg = r.ok ? '已恢复默认（多源）：' + r.url : (r.msg || '恢复失败');
+      S.set.st = await PRO.data.updStatus();
+    }, '正在恢复默认更新源…');
     const rb = $('updRollback');
     if (rb) rb.onclick = () => doRollback();
     const zf = $('zipFile');
