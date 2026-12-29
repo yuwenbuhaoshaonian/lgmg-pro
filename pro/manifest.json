@@ -2,16 +2,16 @@
  "format": "lgmg.pro.update",
  "formatVersion": 1,
  "channel": "pro",
- "version": "1.1.0",
- "at": "2026-12-28 11:09",
- "notes": "v1.1.0",
+ "version": "1.2.0",
+ "at": "2026-12-28 23:02",
+ "notes": "v1.2.0 导航改到顶部横排（设备·案例·故障码·资料·设置）；故障码页新增\"码源\"一排（五合一 V1.19 / 矿车 TCK / 挖机 / 其他手册 / 全部），五合一 V1.19 默认选中排第一；左栏改成一块一行的码段块卡片（名称+条数+码段+仪表提示），五合一 10 个功能块按动力/电驱/电控分组；搜索时自动跨全部码源；库结构不变（11）",
  "schema": 11,
  "needs_restart": true,
  "files": [
   {
    "path": "server.py",
-   "sha256": "0b483bd9e7155e41aeadf31b79ea97e5a13d79d079b3ab82722514a5cc55fafe",
-   "size": 77108,
+   "sha256": "377a7dd679482910c7746c8f1e639c8abc3b7469f7c5191586632be27467f97d",
+   "size": 82919,
    "tier": "code"
   },
   {
@@ -46,26 +46,26 @@
   },
   {
    "path": "web/css/shell.css",
-   "sha256": "2fc88996cdf15364ba7401f2aad3983e1788271c54397e66a680704d3c9cfa08",
-   "size": 18232,
+   "sha256": "e05d75cd230b34b9aaea37244f1e9ad798bdbcb6c1a469fc32230d0ef72b7d99",
+   "size": 20003,
    "tier": "ui"
   },
   {
    "path": "web/index.html",
-   "sha256": "5cb0caffb1fd54b087657c48eed9aa3eecd8eaef73099ad1213b12a5475e00a9",
-   "size": 2593,
+   "sha256": "0962423716299d8aeb3f3eab9f077f6f179adbdbaba8cf4fedb07d1e443d634b",
+   "size": 2592,
    "tier": "ui"
   },
   {
    "path": "web/js/app.js",
-   "sha256": "fb94f7f8b0dd5110ec256cd9b7a1c46883e4439a8f4192770a4d43b6519f4c39",
-   "size": 97027,
+   "sha256": "a02ab0c2aba45bb4092c5086a1e39fa1689e1e088fa954bfe9efccbc93d22c8d",
+   "size": 99978,
    "tier": "ui"
   },
   {
    "path": "web/js/i18n.js",
-   "sha256": "ab38e75064dbbbe34d3a1aee7c06987f85df3ae8a8051e9258979fe5abddf97f",
-   "size": 1984,
+   "sha256": "ced2d8d6f1f3e436bbb5b39541f04c63e4875a263e79b187bcf73297246ebdd7",
+   "size": 1968,
    "tier": "ui"
   },
   {
@@ -88,15 +88,20 @@
   },
   {
    "path": "说明.txt",
-   "sha256": "dc713171e2bb1cfd4d8e233c416ce73b40f9a919f7404aa85902a1e31989e49e",
-   "size": 21937,
+   "sha256": "507aaf2879c6e5d865c2e5690c27d21a4ff818dd4b2a8978e15692494c56b6a0",
+   "size": 24272,
    "tier": "doc"
   }
  ],
  "history": [
   {
+   "ver": "1.2.0",
+   "at": "2026-12-28 23:02",
+   "notes": "v1.2.0 导航改到顶部横排（设备·案例·故障码·资料·设置）；故障码页新增\"码源\"一排（五合一 V1.19 / 矿车 TCK / 挖机 / 其他手册 / 全部），五合一 V1.19 默认选中排第一；左栏改成一块一行的码段块卡片（名称+条数+码段+仪表提示），五合一 10 个功能块按动力/电驱/电控分组；搜索时自动跨全部码源；库结构不变（11）"
+  },
+  {
    "ver": "1.1.0",
-   "at": "2026-12-28 11:09",
+   "at": "2026-12-28 11:13",
    "notes": "v1.1.0"
   },
   {
