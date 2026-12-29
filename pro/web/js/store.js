@@ -72,7 +72,18 @@
     async updZip(name, b64) { return jpost('/api/upd/zip', { name, b64 }); },
     async updRollback(name) { return jpost('/api/upd/rollback', { name: name || '' }); },
     async updRestart() { return jpost('/api/upd/restart', {}); },
-    async updCfg(url) { return jpost('/api/upd/cfg', { manifest_url: url }); }
+    async updCfg(url) { return jpost('/api/upd/cfg', { manifest_url: url }); },
+    async caseMeta() { return jget('/api/case/meta'); },
+    async caseList(p) {
+      const qs = Object.keys(p || {}).filter(k => p[k] !== '' && p[k] != null)
+        .map(k => k + '=' + encodeURIComponent(p[k])).join('&');
+      return jget('/api/case/list?' + qs);
+    },
+    async caseGet(id) { return jget('/api/case/get?id=' + encodeURIComponent(id)); },
+    async caseSave(payload) { return jpost('/api/case/save', payload); },
+    async caseDel(id) { return jpost('/api/case/del', { id }); },
+    async caseTip(id) { return jpost('/api/case/tip', { id }); },
+    async casePhoto(id, name, b64) { return jpost('/api/case/photo', { id, name, b64 }); }
   };
 
   const pack = {
@@ -117,7 +128,14 @@
     async updZip() { return { ok: false, msg: '只读快照模式不能更新' }; },
     async updRollback() { return { ok: false, msg: '只读快照模式不能回滚' }; },
     async updRestart() { return { ok: false, msg: '只读快照模式不能重启' }; },
-    async updCfg() { return { ok: false, msg: '只读快照模式不能改更新源' }; }
+    async updCfg() { return { ok: false, msg: '只读快照模式不能改更新源' }; },
+    async caseMeta() { return { site: [], model: [], sys: [], status: [], kind: [], sev: [], tags: [], n: 0, n_open: 0, by_status: {} }; },
+    async caseList() { return { ok: true, rows: [], total: 0 }; },
+    async caseGet() { return { ok: false, msg: '只读快照模式不加载案例，请双击 启动.bat' }; },
+    async caseSave() { return { ok: false, msg: '只读快照模式不能写案例' }; },
+    async caseDel() { return { ok: false, msg: '只读快照模式不能删除' }; },
+    async caseTip() { return { ok: false, msg: '只读快照模式不能写经验' }; },
+    async casePhoto() { return { ok: false, msg: '只读快照模式不能传照片' }; }
   };
 
   window.PRO = window.PRO || {};
