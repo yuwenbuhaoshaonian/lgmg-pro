@@ -3,8 +3,8 @@
  "formatVersion": 1,
  "channel": "pro",
  "version": "0.9.0",
- "at": "2026-12-28 21:24",
- "notes": "v0.9.0",
+ "at": "2026-12-28 21:25",
+ "notes": "v0.9.0 设置页 + 在线更新（git 发布源，只换代码不碰库）",
  "schema": 9,
  "needs_restart": true,
  "files": [
@@ -15,15 +15,9 @@
    "tier": "code"
   },
   {
-   "path": "tools/_publish_once.py",
-   "sha256": "36db5a28ec5a91e7c0c7cca4b21bc5d4d1ff819dc47bc3e1f9a790ec524d522d",
-   "size": 2385,
-   "tier": "code"
-  },
-  {
-   "path": "tools/_tok_check.py",
-   "sha256": "a16ed9b232130f06c25efa4fbadf1bf47aeb099acc6479901f51a02fd1f5e7c1",
-   "size": 1724,
+   "path": "tools/发布_PRO.py",
+   "sha256": "815fb9eeb8a48c5dcf52b38444cf55afa59f0aeb3a7c5d32cc902c2e81fd12d5",
+   "size": 7797,
    "tier": "code"
   },
   {
@@ -102,8 +96,8 @@
  "history": [
   {
    "ver": "0.9.0",
-   "at": "2026-12-28 21:24",
-   "notes": "v0.9.0"
+   "at": "2026-12-28 21:25",
+   "notes": "v0.9.0 设置页 + 在线更新（git 发布源，只换代码不碰库）"
   }
  ]
 }
