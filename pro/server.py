@@ -18,7 +18,7 @@ ACTOR = '黄兼顺'
 LIMA = datetime.timezone(datetime.timedelta(hours=-5))
 
 # ---------------- 在线更新（v0.9）：git 当发布源，工具内自己更新 ----------------
-APP_VER = '0.9.5'            # 程序版本（界面右上角显示的就是它，唯一来源）
+APP_VER = '0.9.6'            # 程序版本（界面右上角显示的就是它，唯一来源）
 DB_SCHEMA = 9                # 库结构版本；只有远端 manifest.schema 比它大才需要动库
 VER_FILE = os.path.join(ROOT, 'version.json')   # 本机代码指纹：当前版本 + 每个文件的 sha256
 CFG_FILE = os.path.join(ROOT, 'upd.json')       # 更新源地址（设置页可改）
@@ -29,6 +29,7 @@ DEFAULT_MANIFEST = 'https://cdn.jsdelivr.net/gh/yuwenbuhaoshaonian/lgmg-pro@main
 MANIFEST_MIRRORS = (
     'https://cdn.jsdelivr.net/gh/yuwenbuhaoshaonian/lgmg-pro@main/pro/manifest.json',
     'https://raw.githubusercontent.com/yuwenbuhaoshaonian/lgmg-pro/main/pro/manifest.json',
+    'https://api.github.com/repos/yuwenbuhaoshaonian/lgmg-pro/contents/pro/manifest.json',
 )
 # 只有这几类文件允许被在线更新覆盖；db / 源数据 / 截图 / runtime / web\data 永远不碰
 UPD_FIXED = ('server.py', '说明.txt', '启动.bat', '备份.bat')
@@ -806,8 +807,11 @@ def _fetch_manifest():
     for url in urls:
         sep = '&' if '?' in url else '?'
         try:
-            raw = _http_get(url + sep + 't=%d' % int(time.time()))
-            m = json.loads(raw.decode('utf-8'))
+            raw = _http_get(url + ('' if 'api.github.com' in url else (sep + 't=%d' % int(time.time()))))
+            body = json.loads(raw.decode('utf-8'))
+            if 'api.github.com' in url:   # contents 接口返回的是包了一层 base64 的文件
+                body = json.loads(base64.b64decode(body['content']).decode('utf-8'))
+            m = body
             if m.get('format') != 'lgmg.pro.update':
                 raise ValueError('不是 PRO 的更新清单（format 不是 lgmg.pro.update）')
             if best is None or _ver_key(m.get('version')) > _ver_key(best.get('version')):
