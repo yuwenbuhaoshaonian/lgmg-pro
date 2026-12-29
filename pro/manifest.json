@@ -2,16 +2,16 @@
  "format": "lgmg.pro.update",
  "formatVersion": 1,
  "channel": "pro",
- "version": "0.9.0",
- "at": "2026-12-28 21:25",
+ "version": "0.9.1",
+ "at": "2026-12-28 21:26",
  "notes": "v0.9.0 设置页 + 在线更新（git 发布源，只换代码不碰库）",
  "schema": 9,
  "needs_restart": true,
  "files": [
   {
    "path": "server.py",
-   "sha256": "6b7a0d65e0ac2fc2a271a9decd9d8572d10ee3a5a9a390a5fcac222b3d6bebe2",
-   "size": 52666,
+   "sha256": "3512ed90b844debe4334926cf0ddf44e1198e3b75adba1fd38e216d20aad0f2a",
+   "size": 53801,
    "tier": "code"
   },
   {
@@ -46,8 +46,8 @@
   },
   {
    "path": "web/css/shell.css",
-   "sha256": "a99f3b8f22a52a0a24b66fce530744492a40d1b4c971323157a295235dcbf7db",
-   "size": 11947,
+   "sha256": "90bf73b277d66f6b7ab9eea5b75896f142f175b193db195ccb53e6935bb13c56",
+   "size": 12144,
    "tier": "ui"
   },
   {
@@ -58,8 +58,8 @@
   },
   {
    "path": "web/js/app.js",
-   "sha256": "3ca6ca4be573bf4a1ab2321cef2cb87d3a859bbed4e8ef57a7d83d7160f984bc",
-   "size": 66215,
+   "sha256": "0bb337b592ec77996200cdf91cfff873efb23b74a04b3e857c8cb7197dfc4ec3",
+   "size": 66588,
    "tier": "ui"
   },
   {
@@ -94,6 +94,11 @@
   }
  ],
  "history": [
+  {
+   "ver": "0.9.1",
+   "at": "2026-12-28 21:26",
+   "notes": "v0.9.0 设置页 + 在线更新（git 发布源，只换代码不碰库）"
+  },
   {
    "ver": "0.9.0",
    "at": "2026-12-28 21:25",
