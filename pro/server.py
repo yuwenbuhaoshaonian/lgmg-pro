@@ -18,7 +18,7 @@ ACTOR = '黄兼顺'
 LIMA = datetime.timezone(datetime.timedelta(hours=-5))
 
 # ---------------- 在线更新（v0.9）：git 当发布源，工具内自己更新 ----------------
-APP_VER = '0.9.1'            # 程序版本（界面右上角显示的就是它，唯一来源）
+APP_VER = '0.9.2'            # 程序版本（界面右上角显示的就是它，唯一来源）
 DB_SCHEMA = 9                # 库结构版本；只有远端 manifest.schema 比它大才需要动库
 VER_FILE = os.path.join(ROOT, 'version.json')   # 本机代码指纹：当前版本 + 每个文件的 sha256
 CFG_FILE = os.path.join(ROOT, 'upd.json')       # 更新源地址（设置页可改）
@@ -894,6 +894,25 @@ def _apply(manifest, getter, src):
     if failed and not (replaced or added):
         return {'ok': False, 'msg': '没有文件更新成功', 'failed': failed}
     if not replaced and not added:
+        # 文件都一样、只是版本记录没跟上（比如我直接改过代码再发布）：只对齐记录，不动文件
+        if (manifest.get('version') or '') and manifest.get('version') != (lv.get('app_ver') or ''):
+            files = dict(olds)
+            for f in (manifest.get('files') or []):
+                if upd_allow(f.get('path') or ''):
+                    files[f['path']] = f['sha256']
+            _wj(VER_FILE, {'app_ver': manifest['version'], 'schema': manifest.get('schema') or DB_SCHEMA,
+                           'files': files, 'at': manifest.get('at') or now(), 'from': lv.get('app_ver'), 'src': src})
+            try:
+                c = conn()
+                c.execute('INSERT INTO upd_log(ts,ver_from,ver_to,n_files,backup,src,db_backup,note) VALUES(?,?,?,?,?,?,?,?)',
+                          (now(), lv.get('app_ver'), manifest['version'], 0, '', src + '（仅对齐版本记录）', '',
+                           manifest.get('notes') or ''))
+                c.commit()
+                c.close()
+            except Exception:
+                pass
+            return {'ok': True, 'n': 0, 'to_ver': manifest['version'], 'ver_synced': True,
+                    'msg': '文件已一致，只把版本记录对齐到 v%s' % manifest['version'], 'need_restart': False}
         return {'ok': True, 'n': 0, 'msg': '已经是最新，没有文件需要更新', 'failed': failed}
     os.makedirs(bak, exist_ok=True)
     _wj(os.path.join(bak, 'version.json'), lv)
