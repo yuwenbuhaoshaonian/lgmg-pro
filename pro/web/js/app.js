@@ -919,12 +919,16 @@
       : `<tr><td colspan="4" class="empty">本地已是最新，没有文件需要更新</td></tr>`) : '';
     const logs = (st.logs || []);
     const baks = (st.backups || []);
+    const loc = st.local || {};
+    const canApply = !!(c && c.ok && (c.n_diff || (c.remote_ver && c.remote_ver !== c.local_ver)));
 
     $('setView').innerHTML = `
     <div class="tools">
-      <div class="count">当前版本 <b>v${esc(lv)}</b> · 库结构 <b>${esc((st.local || {}).schema || '—')}</b> · 可更新文件 <b>${st.n_files || '—'}</b> 个</div>
+      <div class="count">当前版本 <b>v${esc(lv)}</b> · 库结构 <b>${esc(loc.schema || '—')}</b> · 可更新文件 <b>${st.n_files || '—'}</b> 个
+        ${loc.at ? ` · 上次更新 <b>${esc(loc.at)}</b>${loc.from ? `（v${esc(loc.from)} → v${esc(loc.app_ver)}）` : ''}` : ''}</div>
       <button class="btn pri" id="updCheck" ${S.set.busy ? 'disabled' : ''}>检查更新</button>
-      <button class="btn" id="updApply" ${(!c || !c.ok || !c.n_diff || S.set.busy) ? 'disabled' : ''}>${c && c.ok && c.n_diff ? '更新到 v' + esc(c.remote_ver) : '更新到最新'}</button>
+      <button class="btn" id="updApply" ${(!canApply || S.set.busy) ? 'disabled' : ''}>${canApply
+        ? (c.n_diff ? '更新到 v' + esc(c.remote_ver) : '对齐版本记录到 v' + esc(c.remote_ver)) : '更新到最新'}</button>
     </div>
     ${S.set.msg ? `<div class="panelmsg"><b>${esc(S.set.msg)}</b></div>` : ''}
 
@@ -939,7 +943,8 @@
 
     ${c ? (c.ok ? `
     <div class="card" style="padding:14px 16px;margin-bottom:12px">
-      <div class="sect" style="margin-top:0">远端最新：v${esc(c.remote_ver)} · ${esc((c.at || '').slice(0, 16))}</div>
+      <div class="sect" style="margin-top:0">远端最新：v${esc(c.remote_ver)} · ${esc((c.at || '').slice(0, 16))}
+        ${c.up_to_date ? '<span class="ok">✓ 已是最新</span>' : ''}</div>
       ${c.notes ? `<div class="dict-note">本次说明：${esc(c.notes)}</div>` : ''}
       <div class="kv fkv" style="margin-top:8px">
         <div class="row"><div class="k">本地版本</div><div class="v">v${esc(c.local_ver)}</div></div>
@@ -1005,15 +1010,18 @@
 
   async function doApply() {
     const c = S.set.chk;
-    if (!c || !c.ok || !c.n_diff) return;
-    let w = `将更新 ${c.n_diff} 个文件到 v${c.remote_ver}。`;
+    if (!c || !c.ok) return;
+    if (!c.n_diff && c.remote_ver === c.local_ver) return;
+    let w = c.n_diff ? `将更新 ${c.n_diff} 个文件到 v${c.remote_ver}。`
+      : `文件已一致，只把版本记录对齐到 v${c.remote_ver}（不改任何文件）。`;
     if (c.schema_up) w += '\n库结构会升级：更新前先备份数据库，重启后自动迁移。';
     if ((c.edited || []).length) w += `\n\n注意：这些文件你在本地改过，更新会覆盖它们：\n${c.edited.join('、')}`;
     if (!confirm(w + '\n\n继续？')) return;
     await setBusy(async () => {
       const r = await PRO.data.updApply();
       if (!r.ok) { S.set.msg = r.msg || '更新失败'; return; }
-      S.set.msg = `已更新 ${r.n} 个文件 → v${r.to_ver}；旧代码备份在 _code_bak\\${r.backup}` + (r.db_backup ? `；库已备份 ${r.db_backup}` : '');
+      S.set.msg = r.ver_synced ? `版本记录已对齐到 v${r.to_ver}（文件没有变化）`
+        : `已更新 ${r.n} 个文件 → v${r.to_ver}；旧代码备份在 _code_bak\\${r.backup}` + (r.db_backup ? `；库已备份 ${r.db_backup}` : '');
       S.set.chk = null; S.set.st = null;
       if (r.failed && r.failed.length) S.set.msg += `（有 ${r.failed.length} 个文件没更新成功）`;
       if (r.need_restart) setTimeout(restartNow, 600);
