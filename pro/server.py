@@ -18,8 +18,8 @@ ACTOR = '黄兼顺'
 LIMA = datetime.timezone(datetime.timedelta(hours=-5))
 
 # ---------------- 在线更新（v0.9）：git 当发布源，工具内自己更新 ----------------
-APP_VER = '0.9.6'            # 程序版本（界面右上角显示的就是它，唯一来源）
-DB_SCHEMA = 9                # 库结构版本；只有远端 manifest.schema 比它大才需要动库
+APP_VER = '1.0.0'            # 程序版本（界面右上角显示的就是它，唯一来源）
+DB_SCHEMA = 10                # 库结构版本；只有远端 manifest.schema 比它大才需要动库
 VER_FILE = os.path.join(ROOT, 'version.json')   # 本机代码指纹：当前版本 + 每个文件的 sha256
 CFG_FILE = os.path.join(ROOT, 'upd.json')       # 更新源地址（设置页可改）
 CODEBAK = os.path.join(ROOT, '_code_bak')       # 换版前的旧代码放这里，出问题能回滚
@@ -194,6 +194,8 @@ def init():
     cur.execute('''CREATE TABLE IF NOT EXISTS upd_log(
         id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, ver_from TEXT, ver_to TEXT,
         n_files INTEGER, backup TEXT, src TEXT, db_backup TEXT, note TEXT)''')
+    for sql in CSE_DDL:
+        cur.execute(sql)
     n = cur.execute('SELECT COUNT(*) FROM vsrc').fetchone()[0]
     if n == 0:
         for r in cur.execute('SELECT * FROM veh').fetchall():
@@ -1045,6 +1047,223 @@ def upd_restart():
     return {'ok': True, 'msg': '服务正在重启，稍等两秒刷新页面'}
 
 
+# ---------------- 案例（v1.0.0）：一次完整维修事件 = 码的事实 + 人的判断 ----------------
+# 设计口径（2026-12-29 用户拍板）：案例留导航顶层，是维修经验积累的主入口；
+# 一个案例可以关联多个故障码，排查步骤是有序的，用件/照片挂在案例上；删除进回收站（del=1），不物理删。
+PH_DIR = os.path.join(ROOT, 'photos', 'case')
+CSE_SYS = ['动力', '电驱', '电控', '液压', '制动', '电气', '结构', '其他']
+CSE_STATUS = ['处理中', '待验证', '已闭环', '已取消']
+CSE_KIND = ['现场维修', '巡检', '改造', '理赔', '技术支持']
+CSE_SEV = ['停车型', '影响作业', '轻微', '观察']
+CSE_DDL = [
+    '''CREATE TABLE IF NOT EXISTS cse(
+        id TEXT PRIMARY KEY, no TEXT, title TEXT DEFAULT '',
+        site TEXT DEFAULT '', vin TEXT DEFAULT '', model TEXT DEFAULT '',
+        sys TEXT DEFAULT '', kind TEXT DEFAULT '现场维修', status TEXT DEFAULT '处理中', sev TEXT DEFAULT '',
+        found_at TEXT DEFAULT '', close_at TEXT DEFAULT '', owner TEXT DEFAULT '',
+        symptom TEXT DEFAULT '', cause TEXT DEFAULT '', fix TEXT DEFAULT '', result TEXT DEFAULT '',
+        hours REAL, tags TEXT DEFAULT '', note TEXT DEFAULT '',
+        src TEXT DEFAULT '', created TEXT DEFAULT '', updated TEXT DEFAULT '', upd_by TEXT DEFAULT '',
+        del INTEGER DEFAULT 0)''',
+    '''CREATE TABLE IF NOT EXISTS cse_fc(
+        cse_id TEXT, fc_id INTEGER, code TEXT, block TEXT, role TEXT DEFAULT '',
+        PRIMARY KEY(cse_id, fc_id))''',
+    '''CREATE TABLE IF NOT EXISTS cse_step(
+        cse_id TEXT, seq INTEGER, kind TEXT, what TEXT, val TEXT, verdict TEXT, note TEXT,
+        PRIMARY KEY(cse_id, seq))''',
+    '''CREATE TABLE IF NOT EXISTS cse_part(
+        cse_id TEXT, seq INTEGER, code TEXT, name TEXT, qty REAL, trace_old TEXT, trace_new TEXT,
+        src TEXT, note TEXT, PRIMARY KEY(cse_id, seq))''',
+    '''CREATE TABLE IF NOT EXISTS cse_ph(
+        cse_id TEXT, seq INTEGER, fname TEXT, cap TEXT, ts TEXT, PRIMARY KEY(cse_id, seq))''',
+]
+
+
+def _cse_no(cur):
+    d = datetime.datetime.now(LIMA).strftime('%y%m%d')
+    n = cur.execute("SELECT COUNT(*) FROM cse WHERE no LIKE ?", ('C%s%%' % d,)).fetchone()[0]
+    return 'C%s-%03d' % (d, n + 1)
+
+
+def cse_meta():
+    c = conn()
+    def uniq(sql):
+        return [r[0] for r in c.execute(sql) if r[0]]
+    d = {'site': uniq("SELECT DISTINCT s.name FROM site s JOIN veh v ON v.site_id=s.id ORDER BY 1"),
+         'model': uniq("SELECT name FROM model ORDER BY name"),
+         'sys': CSE_SYS, 'status': CSE_STATUS, 'kind': CSE_KIND, 'sev': CSE_SEV,
+         'tags': uniq("SELECT DISTINCT tags FROM cse WHERE tags<>'' ORDER BY 1")}
+    d['n'] = c.execute("SELECT COUNT(*) FROM cse WHERE del=0").fetchone()[0]
+    d['n_open'] = c.execute("SELECT COUNT(*) FROM cse WHERE del=0 AND status IN ('处理中','待验证')").fetchone()[0]
+    d['by_status'] = {r[0]: r[1] for r in c.execute("SELECT status,COUNT(*) FROM cse WHERE del=0 GROUP BY status")}
+    c.close()
+    return d
+
+
+def cse_list(q='', site='', model='', sys='', status='', tag='', vin='', limit='200', offset='0'):
+    c = conn()
+    w, a = ['c.del=0'], []
+    if q:
+        w.append('(c.title LIKE ? OR c.symptom LIKE ? OR c.cause LIKE ? OR c.fix LIKE ? OR c.note LIKE ? OR c.vin LIKE ? OR c.no LIKE ?)')
+        a += ['%%%s%%' % q] * 7
+    for col, v in (('c.site', site), ('c.model', model), ('c.sys', sys), ('c.status', status), ('c.vin', vin)):
+        if v:
+            w.append('%s=?' % col); a.append(v)
+    if tag:
+        w.append("c.tags LIKE ?"); a.append('%' + tag + '%')
+    sql = '''SELECT c.*, (SELECT COUNT(*) FROM cse_step s WHERE s.cse_id=c.id) n_step,
+        (SELECT COUNT(*) FROM cse_part p WHERE p.cse_id=c.id) n_part,
+        (SELECT COUNT(*) FROM cse_ph h WHERE h.cse_id=c.id) n_ph,
+        (SELECT GROUP_CONCAT(code,' ') FROM cse_fc f WHERE f.cse_id=c.id) codes,
+        (SELECT GROUP_CONCAT(step,'｜') FROM fc_tip t JOIN cse_fc f2 ON f2.fc_id=t.fc_id WHERE f2.cse_id=c.id) has_tip
+        FROM cse c WHERE %s ORDER BY COALESCE(NULLIF(c.found_at,''),c.created) DESC, c.id DESC LIMIT ? OFFSET ?''' % ' AND '.join(w)
+    rows = [dict(r) for r in c.execute(sql, a + [int(limit or 200), int(offset or 0)])]
+    total = c.execute('SELECT COUNT(*) FROM cse c WHERE %s' % ' AND '.join(w), a).fetchone()[0]
+    c.close()
+    return {'ok': True, 'rows': rows, 'total': total}
+
+
+def cse_get(cid):
+    c = conn()
+    r = c.execute('SELECT * FROM cse WHERE id=?', (cid,)).fetchone()
+    if not r:
+        c.close()
+        return {'ok': False, 'msg': '找不到这个案例'}
+    d = dict(r)
+    d['steps'] = [dict(x) for x in c.execute('SELECT * FROM cse_step WHERE cse_id=? ORDER BY seq', (cid,))]
+    d['parts'] = [dict(x) for x in c.execute('SELECT * FROM cse_part WHERE cse_id=? ORDER BY seq', (cid,))]
+    d['fcs'] = [dict(x) for x in c.execute('''SELECT f.fc_id,f.code,f.block,f.role,c2.name_cn,c2.panel_msg,c2.level_num,c2.vendor
+        FROM cse_fc f LEFT JOIN fc c2 ON c2.id=f.fc_id WHERE f.cse_id=?''', (cid,))]
+    d['phs'] = [dict(x) for x in c.execute('SELECT * FROM cse_ph WHERE cse_id=? ORDER BY seq', (cid,))]
+    c.close()
+    return {'ok': True, 'case': d}
+
+
+CSE_COLS = ('no,title,site,vin,model,sys,kind,status,sev,found_at,close_at,owner,symptom,cause,fix,'
+            'result,hours,tags,note,src,updated,upd_by')
+
+
+def cse_save(body):
+    d = body.get('case') or {}
+    cid = (d.get('id') or '').strip()
+    c = conn()
+    cur = c.cursor()
+    t = now()
+    try:
+        if not cid:
+            cid = 'K' + datetime.datetime.now(LIMA).strftime('%y%m%d%H%M%S') + str(int(time.time() * 1000) % 1000)
+            no = _cse_no(cur) if not (d.get('no') or '').strip() else d['no'].strip()
+            cur.execute('''INSERT INTO cse(id,no,title,site,vin,model,sys,kind,status,sev,found_at,close_at,owner,
+                symptom,cause,fix,result,hours,tags,note,src,created,updated,upd_by,del)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)''',
+                        (cid, no, d.get('title', ''), d.get('site', ''), d.get('vin', ''), d.get('model', ''),
+                         d.get('sys', ''), d.get('kind', '现场维修'), d.get('status', '处理中'), d.get('sev', ''),
+                         d.get('found_at', ''), d.get('close_at', ''), d.get('owner', ''),
+                         d.get('symptom', ''), d.get('cause', ''), d.get('fix', ''), d.get('result', ''),
+                         d.get('hours') or None, d.get('tags', ''), d.get('note', ''),
+                         d.get('src') or '手工录入', t, t, ACTOR))
+        else:
+            no = cur.execute('SELECT no FROM cse WHERE id=?', (cid,)).fetchone()
+            no = no[0] if no else d.get('no', '')
+            cur.execute('''UPDATE cse SET title=?,site=?,vin=?,model=?,sys=?,kind=?,status=?,sev=?,found_at=?,
+                close_at=?,owner=?,symptom=?,cause=?,fix=?,result=?,hours=?,tags=?,note=?,updated=?,upd_by=?
+                WHERE id=?''',
+                        (d.get('title', ''), d.get('site', ''), d.get('vin', ''), d.get('model', ''),
+                         d.get('sys', ''), d.get('kind', '现场维修'), d.get('status', '处理中'), d.get('sev', ''),
+                         d.get('found_at', ''), d.get('close_at', ''), d.get('owner', ''),
+                         d.get('symptom', ''), d.get('cause', ''), d.get('fix', ''), d.get('result', ''),
+                         d.get('hours') or None, d.get('tags', ''), d.get('note', ''), t, ACTOR, cid))
+        # 排查步骤 / 用件 / 关联码 整体替换（前端提交的就是全量）
+        if 'steps' in body:
+            cur.execute('DELETE FROM cse_step WHERE cse_id=?', (cid,))
+            for i, s in enumerate(body.get('steps') or [], 1):
+                if not (s.get('what') or '').strip():
+                    continue
+                cur.execute('INSERT INTO cse_step(cse_id,seq,kind,what,val,verdict,note) VALUES(?,?,?,?,?,?,?)',
+                            (cid, i, s.get('kind', ''), s.get('what', '').strip(), s.get('val', ''),
+                             s.get('verdict', ''), s.get('note', '')))
+        if 'parts' in body:
+            cur.execute('DELETE FROM cse_part WHERE cse_id=?', (cid,))
+            for i, p in enumerate(body.get('parts') or [], 1):
+                if not (p.get('code') or p.get('name') or '').strip():
+                    continue
+                cur.execute('''INSERT INTO cse_part(cse_id,seq,code,name,qty,trace_old,trace_new,src,note)
+                    VALUES(?,?,?,?,?,?,?,?,?)''',
+                            (cid, i, p.get('code', '').strip(), p.get('name', '').strip(), p.get('qty') or None,
+                             p.get('trace_old', ''), p.get('trace_new', ''), p.get('src', ''), p.get('note', '')))
+        if 'fcs' in body:
+            cur.execute('DELETE FROM cse_fc WHERE cse_id=?', (cid,))
+            for f in body.get('fcs') or []:
+                fid = f.get('fc_id')
+                code = (f.get('code') or '').strip()
+                if not fid and code:
+                    rr = cur.execute('SELECT id,code,block FROM fc WHERE code=? ORDER BY id LIMIT 1', (code,)).fetchone()
+                    if rr:
+                        fid, code = rr[0], rr[1]
+                        f['block'] = f.get('block') or rr[2]
+                if not fid:
+                    continue
+                cur.execute('INSERT OR IGNORE INTO cse_fc(cse_id,fc_id,code,block,role) VALUES(?,?,?,?,?)',
+                            (cid, fid, code, f.get('block', ''), f.get('role', '')))
+        c.commit()
+    finally:
+        c.close()
+    return {'ok': True, 'id': cid, 'no': no}
+
+
+def cse_del(cid):
+    c = conn()
+    c.execute('UPDATE cse SET del=1, updated=? WHERE id=?', (now(), cid))
+    c.commit()
+    c.close()
+    return {'ok': True, 'msg': '已移入回收站（库里的记录还在，随时可恢复）'}
+
+
+def cse_tip(cid):
+    """把案例结论一键写进每条关联码的现场经验（fc_tip），下次查码就能看到"""
+    c = conn()
+    k = c.execute('SELECT symptom,cause,fix,no FROM cse WHERE id=?', (cid,)).fetchone()
+    if not k:
+        c.close()
+        return {'ok': False, 'msg': '找不到这个案例'}
+    fcs = [r[0] for r in c.execute('SELECT fc_id FROM cse_fc WHERE cse_id=?', (cid,))]
+    if not fcs:
+        c.close()
+        return {'ok': False, 'msg': '这个案例还没关联故障码，先关联一条（比如首现码）再写经验'}
+    txt = '【案例%s】现象：%s；原因：%s；措施：%s' % (k['no'] or '', k['symptom'] or '—', k['cause'] or '—', k['fix'] or '—')
+    n = 0
+    for fid in fcs:
+        if not c.execute('SELECT 1 FROM fc WHERE id=?', (fid,)).fetchone():
+            continue
+        c.execute('''INSERT INTO fc_tip(fc_id,step,parts,author,src,ts,hits,status) VALUES(?,?,?,?,?,?,0,'正常')''',
+                  (fid, txt, '', ACTOR, '案例转经验:' + (k['no'] or ''), now()))
+        n += 1
+    c.commit()
+    c.close()
+    return {'ok': True, 'n': n, 'msg': '已写入 %d 条故障码经验' % n}
+
+
+def cse_photo(cid, name, b64):
+    raw = base64.b64decode((b64 or '').split(',')[-1])
+    if not raw:
+        return {'ok': False, 'msg': '照片是空的'}
+    if len(raw) > 12 * 1024 * 1024:
+        return {'ok': False, 'msg': '单张照片超过 12MB，先压缩再传'}
+    d = os.path.join(PH_DIR, cid)
+    os.makedirs(d, exist_ok=True)
+    ext = os.path.splitext(name or '')[1].lower() or '.jpg'
+    if ext not in ('.jpg', '.jpeg', '.png', '.webp'):
+        ext = '.jpg'
+    fn = '%s_%s%s' % (datetime.datetime.now(LIMA).strftime('%Y%m%d%H%M%S'), int(time.time() * 1000) % 1000, ext)
+    open(os.path.join(d, fn), 'wb').write(raw)
+    c = conn()
+    seq = c.execute('SELECT COALESCE(MAX(seq),0)+1 FROM cse_ph WHERE cse_id=?', (cid,)).fetchone()[0]
+    c.execute('INSERT INTO cse_ph(cse_id,seq,fname,cap,ts) VALUES(?,?,?,?,?)', (cid, seq, fn, '', now()))
+    c.commit()
+    c.close()
+    return {'ok': True, 'fname': fn, 'seq': seq, 'url': '/photos/case/%s/%s' % (cid, fn)}
+
+
 class H(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=WEB, **kw)
@@ -1099,6 +1318,27 @@ class H(SimpleHTTPRequestHandler):
                 return self._json(upd_check())
             if u.path == '/api/upd/backups':
                 return self._json({'ok': True, 'backups': upd_backups(), 'logs': upd_logs(30)})
+            if u.path == '/api/case/meta':
+                return self._json(cse_meta())
+            if u.path == '/api/case/list':
+                g = lambda k, d='': q.get(k, [d])[0]
+                return self._json(cse_list(g('q'), g('site'), g('model'), g('sys'), g('status'), g('tag'),
+                                            g('vin'), g('limit', '200'), g('offset', '0')))
+            if u.path == '/api/case/get':
+                return self._json(cse_get(q.get('id', [''])[0]))
+            if u.path.startswith('/photos/case/'):
+                fp = os.path.join(ROOT, u.path.lstrip('/').replace('/', os.sep))
+                if os.path.isfile(fp):
+                    ext = os.path.splitext(fp)[1].lower()
+                    ctype = {'.png': 'image/png', '.webp': 'image/webp'}.get(ext, 'image/jpeg')
+                    b = open(fp, 'rb').read()
+                    self.send_response(200)
+                    self.send_header('Content-Type', ctype)
+                    self.send_header('Content-Length', str(len(b)))
+                    self.end_headers()
+                    self.wfile.write(b)
+                    return
+                return self._json({'ok': False, 'msg': '照片不存在'}, 404)
             if u.path.startswith('/api/'):
                 return self._json({'ok': False, 'msg': '未知接口'}, 404)
         except Exception as e:
@@ -1141,6 +1381,14 @@ class H(SimpleHTTPRequestHandler):
                 cfg['manifest_url'] = url or DEFAULT_MANIFEST
                 _wj(CFG_FILE, cfg)
                 return self._json({'ok': True, 'url': cfg['manifest_url']})
+            if u.path == '/api/case/save':
+                return self._json(cse_save(body))
+            if u.path == '/api/case/del':
+                return self._json(cse_del(body.get('id') or ''))
+            if u.path == '/api/case/tip':
+                return self._json(cse_tip(body.get('id') or ''))
+            if u.path == '/api/case/photo':
+                return self._json(cse_photo(body.get('id') or '', body.get('name') or '', body.get('b64') or ''))
             return self._json({'ok': False, 'msg': '未知接口'}, 404)
         except Exception as e:
             return self._json({'ok': False, 'msg': str(e)}, 500)
