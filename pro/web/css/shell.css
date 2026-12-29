@@ -208,3 +208,44 @@ tr.frow.on td{background:#FFF6F6}
 #caseView .f label{display:block;font-size:12px;font-weight:600;color:#4B5563;margin-bottom:5px}
 #caseView .f input,#caseView .f textarea,#caseView .f select{width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:13.5px/1.5 inherit;background:#fff;box-sizing:border-box}
 #caseView .f textarea{min-height:64px;resize:vertical}
+
+/* ===== v1.1 故障码页新版式（大搜索 + 左栏模块 + 历史/常用码）===== */
+.fhead{background:#fff;border:1px solid var(--line);border-radius:9px;padding:12px 14px;margin-bottom:10px}
+.fsearch{display:flex;gap:8px;align-items:center}
+.fsearch input.fq{flex:1;height:38px;border:1px solid #D7DBE0;border-radius:8px;padding:0 12px;font-size:14px;font-family:inherit;color:var(--dark)}
+.fsearch input.fq:focus{outline:none;border-color:var(--red);box-shadow:0 0 0 3px #FFEDEE}
+.fsearch .btn{height:38px;padding:0 18px;font-size:13px}
+.frow2{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:9px;padding-top:9px;border-top:1px dashed #EEF0F3}
+.frow2:first-of-type{margin-top:10px}
+.tag{font-size:11.5px;color:#9AA0A8;min-width:56px;letter-spacing:.5px}
+.fchip2{font-size:12px;background:#F7F8FA;border:1px solid #EDEFF2;border-radius:14px;padding:3px 9px;cursor:pointer;color:#3D4450;display:inline-flex;align-items:center;gap:5px}
+.fchip2:hover{border-color:#C9CDD4;background:#fff}
+.fchip2 i{font-style:normal;color:#9AA0A8;font-size:11px}
+.fchip2.fav{background:#FFF8F8;border-color:#F6DCDE;color:#B4121B;font-weight:600}
+.fchip2 .unfav{color:#C9CDD4;cursor:pointer;padding:0 1px}
+.fchip2 .unfav:hover{color:var(--red)}
+.ftools2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.ftools2 select{height:28px;border:1px solid var(--line);border-radius:6px;font-size:12px;padding:0 6px;background:#fff;color:var(--dark);max-width:220px}
+.fmain{display:grid;grid-template-columns:216px minmax(0,1fr) 400px;gap:12px;align-items:start}
+.frail{border:1px solid var(--line);border-radius:9px;background:#fff;overflow:hidden;position:sticky;top:0}
+.frail-hd{font-size:12px;color:#9AA0A8;padding:9px 11px;border-bottom:1px solid #F0F1F4;letter-spacing:.5px}
+.frail-scroll{max-height:calc(100vh - 340px);overflow:auto}
+.fcat{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#7A8290;background:#FAFBFC;padding:6px 11px;border-top:1px solid #F0F1F4;letter-spacing:.5px}
+.fcat b{font-weight:600;color:#9AA0A8;font-variant-numeric:tabular-nums}
+.fit{display:flex;justify-content:space-between;align-items:flex-start;gap:6px;padding:7px 11px;font-size:12.5px;color:#3D4450;cursor:pointer;border-left:3px solid transparent}
+.fit:hover{background:#F7F8FA}
+.fit.on{background:#FFF1F1;border-left-color:var(--red);color:var(--red);font-weight:600}
+.fit.allfit{border-bottom:1px solid #F0F1F4;font-weight:600}
+.fit-t{line-height:1.35}
+.fit b{font-weight:600;color:#9AA0A8;font-variant-numeric:tabular-nums;flex:0 0 auto}
+.fit.on b{color:var(--red)}
+.fmain .flist{max-height:calc(100vh - 300px)}
+.fmain .fside{width:auto;flex:none}
+.favline{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-top:2px}
+@media (max-width:1440px){.fmain{grid-template-columns:206px minmax(0,1fr) 360px}}
+@media (max-width:1280px){.fmain{grid-template-columns:200px minmax(0,1fr)}.fmain .fside{display:none}}
+/* 案例页顶部（和故障码页刻意区分开：案例是卡片流 + 大标题） */
+.casehead{display:flex;justify-content:space-between;align-items:flex-end;margin:2px 0 12px}
+.casehead .ch-l b{font-size:19px;color:var(--dark);margin-right:10px}
+.casehead .ch-r{font-size:12px;color:var(--gray)}
+.casehead .ch-r b{color:var(--dark);font-size:14px}
