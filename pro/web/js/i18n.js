@@ -2,7 +2,7 @@
    西语（es）只留键位，本期不填，切换按钮先灰。 */
 (function () {
   const zh = {
-    app: '助手 PRO · 设备管理',
+    app: '助手 PRO',
     export: '导出当前列表',
     nav_device: '设备', nav_case: '案例', nav_fault: '故障码', nav_doc: '资料', nav_set: '设置',
     nav_off: '未启用',
