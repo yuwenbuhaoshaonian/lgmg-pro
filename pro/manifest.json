@@ -2,16 +2,16 @@
  "format": "lgmg.pro.update",
  "formatVersion": 1,
  "channel": "pro",
- "version": "1.0.0",
- "at": "2026-12-28 10:42",
- "notes": "v1.0.0 新增案例页签：一次维修=一条案例，可挂多条故障码+有序排查步骤+用件(新旧件追溯号)+照片+工时；一键写进故障码经验；软删除进回收站；库结构 9→10",
- "schema": 10,
+ "version": "1.1.0",
+ "at": "2026-12-28 11:09",
+ "notes": "v1.1.0",
+ "schema": 11,
  "needs_restart": true,
  "files": [
   {
    "path": "server.py",
-   "sha256": "4f70dffbee5562f95fe150d8c28a011925b62e11005b1568986321ed7144904c",
-   "size": 70672,
+   "sha256": "0b483bd9e7155e41aeadf31b79ea97e5a13d79d079b3ab82722514a5cc55fafe",
+   "size": 77108,
    "tier": "code"
   },
   {
@@ -46,8 +46,8 @@
   },
   {
    "path": "web/css/shell.css",
-   "sha256": "a94403bbdecb6337c26b3eca2f714c9278172b1aec728720bf395aae2adcf152",
-   "size": 14889,
+   "sha256": "2fc88996cdf15364ba7401f2aad3983e1788271c54397e66a680704d3c9cfa08",
+   "size": 18232,
    "tier": "ui"
   },
   {
@@ -58,8 +58,8 @@
   },
   {
    "path": "web/js/app.js",
-   "sha256": "a37ffcc8fd57eca85ba40319809e1749353aa0d3ae58fc52667ca1ba2d5a8093",
-   "size": 89144,
+   "sha256": "fb94f7f8b0dd5110ec256cd9b7a1c46883e4439a8f4192770a4d43b6519f4c39",
+   "size": 97027,
    "tier": "ui"
   },
   {
@@ -70,8 +70,8 @@
   },
   {
    "path": "web/js/store.js",
-   "sha256": "6875db1231cdd221de7be7894fd4a48217f3ebe5a4c4b93d0cb7204fcb821101",
-   "size": 7877,
+   "sha256": "53834327ed2c8a8f56ccff7f615183720d55928f17aeac333e31dbde9d14057d",
+   "size": 8683,
    "tier": "ui"
   },
   {
@@ -88,12 +88,17 @@
   },
   {
    "path": "说明.txt",
-   "sha256": "2546328ec9f4915504ed149023312a203884e7b1fb4003954bac891b6bf2abe8",
-   "size": 20287,
+   "sha256": "dc713171e2bb1cfd4d8e233c416ce73b40f9a919f7404aa85902a1e31989e49e",
+   "size": 21937,
    "tier": "doc"
   }
  ],
  "history": [
+  {
+   "ver": "1.1.0",
+   "at": "2026-12-28 11:09",
+   "notes": "v1.1.0"
+  },
   {
    "ver": "1.0.0",
    "at": "2026-12-28 10:42",
