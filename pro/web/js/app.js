@@ -24,6 +24,10 @@
     c: { meta: null, q: '', site: '', model: '', sys: '', status: '', tag: '', rows: [], total: 0, loading: false }
   };
 
+  /* 页面代码版本：发版时跟 server.py 的 APP_VER 一起改。
+     用来识别"服务已经是新版、浏览器还在跑旧页面"，直接在设置页提示刷新。 */
+  const PAGE_VER = '1.2.1';
+
   /* 导航：设备 → 案例 → 故障码 → 资料 → 设置，放在顶部横排（v1.2.0 按原版布局观改）。
      批量维护不是常用动作（用户 2026-12-29 定），从导航撤下放进设置页，避免误触。 */
   const NAV = [
@@ -1407,15 +1411,20 @@
     const baks = (st.backups || []);
     const loc = st.local || {};
     const canApply = !!(c && c.ok && (c.n_diff || (c.remote_ver && c.remote_ver !== c.local_ver)));
+    // 服务端已是新版、你看到的还是旧页面（浏览器留了旧标签页）→ 直接给刷新入口
+    const stale = !!lv && lv !== '—' && lv !== PAGE_VER;
 
     $('setView').innerHTML = `
     <div class="tools">
       <div class="count">当前版本 <b>v${esc(lv)}</b> · 库结构 <b>${esc(loc.schema || '—')}</b> · 可更新文件 <b>${st.n_files || '—'}</b> 个
         ${loc.at ? ` · 上次更新 <b>${esc(loc.at)}</b>${loc.from ? `（v${esc(loc.from)} → v${esc(loc.app_ver)}）` : ''}` : ''}</div>
+      <button class="btn" id="pgReload" title="重新向本地服务要一次页面，换成最新界面">刷新页面</button>
       <button class="btn pri" id="updCheck" ${S.set.busy ? 'disabled' : ''}>检查更新</button>
       <button class="btn" id="updApply" ${(!canApply || S.set.busy) ? 'disabled' : ''}>${canApply
         ? (c.n_diff ? '更新到 v' + esc(c.remote_ver) : '对齐版本记录到 v' + esc(c.remote_ver)) : '更新到最新'}</button>
     </div>
+    ${stale ? `<div class="panelmsg"><b>你这个标签页还是旧界面（页面代码 v${esc(PAGE_VER)}，服务已是 v${esc(lv)}）</b>
+      <div class="mut">文件已经换好了，点右上「刷新页面」就能看到新版；也可以直接按 Ctrl+F5。</div></div>` : ''}
     ${S.set.msg ? `<div class="panelmsg"><b>${esc(S.set.msg)}</b></div>` : ''}
 
     <div class="card" style="padding:14px 16px;margin-bottom:12px">
@@ -1433,7 +1442,8 @@
         <button class="btn" id="updUrlReset" ${S.set.busy ? 'disabled' : ''}>恢复默认</button>
       </div>
       <div class="mut" style="margin-top:6px">只在换仓库/换分支时才需要改。仓库里的 pro/ 目录由发布脚本生成，只放代码不放数据。
-        默认同时查 jsDelivr 与 GitHub raw 两个源、取版本高的那个（raw 的 CDN 会缓存旧清单，所以默认不单用 raw）。</div>
+        默认一次查三个源（jsDelivr / GitHub raw / api.github.com）、取版本号最高的那份：jsDelivr 与 raw 的 CDN
+        会缓存旧清单，api 那条不走缓存，所以新发的版本总能被看到。</div>
     </div>
 
     ${c ? (c.ok ? `
@@ -1485,6 +1495,8 @@
     </div>`;
 
     const ck = $('updCheck');
+    const pg = $('pgReload');
+    if (pg) pg.onclick = () => { location.href = location.pathname + '#set'; location.reload(); };
     const gb = $('goBatch');
     if (gb) gb.onclick = () => showBatch();
     if (ck) ck.onclick = () => setBusy(async () => {
@@ -1528,6 +1540,10 @@
       S.set.chk = null; S.set.st = null;
       if (r.failed && r.failed.length) S.set.msg += `（有 ${r.failed.length} 个文件没更新成功）`;
       if (r.need_restart) setTimeout(restartNow, 600);
+      else if (!r.failed || !r.failed.length) {
+        // 不用重启的更新：直接换页面，省得你以为没生效
+        setTimeout(() => { location.href = location.pathname + '#set'; location.reload(); }, 1500);
+      }
     }, '正在下载并替换文件…');
   }
 
