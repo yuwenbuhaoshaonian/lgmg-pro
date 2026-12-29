@@ -2,15 +2,15 @@
  "format": "lgmg.pro.update",
  "formatVersion": 1,
  "channel": "pro",
- "version": "1.2.0",
- "at": "2026-12-28 23:02",
- "notes": "v1.2.0 导航改到顶部横排（设备·案例·故障码·资料·设置）；故障码页新增\"码源\"一排（五合一 V1.19 / 矿车 TCK / 挖机 / 其他手册 / 全部），五合一 V1.19 默认选中排第一；左栏改成一块一行的码段块卡片（名称+条数+码段+仪表提示），五合一 10 个功能块按动力/电驱/电控分组；搜索时自动跨全部码源；库结构不变（11）",
+ "version": "1.2.1",
+ "at": "2026-12-29 06:56",
+ "notes": "v1.2.1 修更新：启动.bat 防重复起服务、连不上服务给中文提示、设置页加刷新页面并识别旧标签页、更新源说明改三源、无需重启的更新自动刷新",
  "schema": 11,
  "needs_restart": true,
  "files": [
   {
    "path": "server.py",
-   "sha256": "377a7dd679482910c7746c8f1e639c8abc3b7469f7c5191586632be27467f97d",
+   "sha256": "ec981acbf1a393cef1c5f95e78fcfc5166e212d53abb28cc0b3f99c20876427f",
    "size": 82919,
    "tier": "code"
   },
@@ -58,8 +58,8 @@
   },
   {
    "path": "web/js/app.js",
-   "sha256": "a02ab0c2aba45bb4092c5086a1e39fa1689e1e088fa954bfe9efccbc93d22c8d",
-   "size": 99978,
+   "sha256": "db5bf4134c9bfac1b598d7ba58f4e07b307100bf086021fbaa2f179b006b9675",
+   "size": 101222,
    "tier": "ui"
   },
   {
@@ -70,14 +70,14 @@
   },
   {
    "path": "web/js/store.js",
-   "sha256": "53834327ed2c8a8f56ccff7f615183720d55928f17aeac333e31dbde9d14057d",
-   "size": 8683,
+   "sha256": "15f444d0cf14f9021e62a1bff9e20ac828b0a0e7cb06b0ca358fe34a383a20f4",
+   "size": 9466,
    "tier": "ui"
   },
   {
    "path": "启动.bat",
-   "sha256": "c48b63b61552958bbdf94c9bf1a5d4689fa832161dfd20149d5134f0d88bdc1f",
-   "size": 486,
+   "sha256": "e795ee0ef0790b9813aaf92232b83798b94f1a2fc38a289b6ca260a919eef58b",
+   "size": 882,
    "tier": "doc"
   },
   {
@@ -88,12 +88,17 @@
   },
   {
    "path": "说明.txt",
-   "sha256": "507aaf2879c6e5d865c2e5690c27d21a4ff818dd4b2a8978e15692494c56b6a0",
-   "size": 24272,
+   "sha256": "0b17508c94ca7bd98df88e7ad6f5211989c4f50d0f56e4fbe6bfc114fd78537b",
+   "size": 25258,
    "tier": "doc"
   }
  ],
  "history": [
+  {
+   "ver": "1.2.1",
+   "at": "2026-12-29 06:56",
+   "notes": "v1.2.1 修更新：启动.bat 防重复起服务、连不上服务给中文提示、设置页加刷新页面并识别旧标签页、更新源说明改三源、无需重启的更新自动刷新"
+  },
   {
    "ver": "1.2.0",
    "at": "2026-12-28 23:02",
