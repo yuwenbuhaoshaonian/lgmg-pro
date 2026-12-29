@@ -1,0 +1,109 @@
+{
+ "format": "lgmg.pro.update",
+ "formatVersion": 1,
+ "channel": "pro",
+ "version": "0.9.0",
+ "at": "2026-12-28 21:24",
+ "notes": "v0.9.0",
+ "schema": 9,
+ "needs_restart": true,
+ "files": [
+  {
+   "path": "server.py",
+   "sha256": "6b7a0d65e0ac2fc2a271a9decd9d8572d10ee3a5a9a390a5fcac222b3d6bebe2",
+   "size": 52666,
+   "tier": "code"
+  },
+  {
+   "path": "tools/_publish_once.py",
+   "sha256": "36db5a28ec5a91e7c0c7cca4b21bc5d4d1ff819dc47bc3e1f9a790ec524d522d",
+   "size": 2385,
+   "tier": "code"
+  },
+  {
+   "path": "tools/_tok_check.py",
+   "sha256": "a16ed9b232130f06c25efa4fbadf1bf47aeb099acc6479901f51a02fd1f5e7c1",
+   "size": 1724,
+   "tier": "code"
+  },
+  {
+   "path": "tools/导入_五合一V119.py",
+   "sha256": "af04854bfb2a837e976e44a75ef9030256c739a95b815b33dd150b358fd77155",
+   "size": 16583,
+   "tier": "code"
+  },
+  {
+   "path": "tools/导入_故障码.py",
+   "sha256": "7a439fda9945c0a4e414c90e017a372ce63bef1539919a16ab1be9bd3e533e79",
+   "size": 22320,
+   "tier": "code"
+  },
+  {
+   "path": "tools/执行_装配日期回填.py",
+   "sha256": "007405c89b76bcaf5850ef830cd44f36bba2cd392e4e9e3a0e993eae3e6bfcd9",
+   "size": 3919,
+   "tier": "code"
+  },
+  {
+   "path": "tools/预览_装配日期回填.py",
+   "sha256": "f9b442bcb4f1e6cb859666c9380c78569dc86f87523b4e533f8704626648462d",
+   "size": 3024,
+   "tier": "code"
+  },
+  {
+   "path": "web/css/shell.css",
+   "sha256": "a99f3b8f22a52a0a24b66fce530744492a40d1b4c971323157a295235dcbf7db",
+   "size": 11947,
+   "tier": "ui"
+  },
+  {
+   "path": "web/index.html",
+   "sha256": "fb721d5e1e475f39194eab5c8623ec055677ee4eb90bfe1e054f63521bc441e7",
+   "size": 2541,
+   "tier": "ui"
+  },
+  {
+   "path": "web/js/app.js",
+   "sha256": "3ca6ca4be573bf4a1ab2321cef2cb87d3a859bbed4e8ef57a7d83d7160f984bc",
+   "size": 66215,
+   "tier": "ui"
+  },
+  {
+   "path": "web/js/i18n.js",
+   "sha256": "ab38e75064dbbbe34d3a1aee7c06987f85df3ae8a8051e9258979fe5abddf97f",
+   "size": 1984,
+   "tier": "ui"
+  },
+  {
+   "path": "web/js/store.js",
+   "sha256": "d2562b1d7f394e59c15d49f7dd516625eec1944feadb81bdaba9dc14712aa877",
+   "size": 6543,
+   "tier": "ui"
+  },
+  {
+   "path": "启动.bat",
+   "sha256": "c48b63b61552958bbdf94c9bf1a5d4689fa832161dfd20149d5134f0d88bdc1f",
+   "size": 486,
+   "tier": "doc"
+  },
+  {
+   "path": "备份.bat",
+   "sha256": "6605d3c14e2ce2928a355b3ce3c3ed594e81e2029078a6bc0bf2899cf3bc8225",
+   "size": 407,
+   "tier": "doc"
+  },
+  {
+   "path": "说明.txt",
+   "sha256": "7b3c17d48ee59066fe1def6052c7c08b543c02930e641a98eb5611c9713fc5d5",
+   "size": 18567,
+   "tier": "doc"
+  }
+ ],
+ "history": [
+  {
+   "ver": "0.9.0",
+   "at": "2026-12-28 21:24",
+   "notes": "v0.9.0"
+  }
+ ]
+}
