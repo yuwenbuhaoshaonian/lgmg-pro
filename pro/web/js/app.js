@@ -949,6 +949,9 @@
       </div>
       ${(c.edited || []).length ? `<div class="panelmsg"><b>注意：${c.edited.length} 个文件你在本地改过，更新会覆盖</b>
         <div class="mut">${esc(c.edited.join('、'))}</div></div>` : ''}
+      ${(c.history || []).length > 1 ? `<details class="updhis"><summary>历次版本说明（${(c.history || []).length} 条，来自 git 提交）</summary>
+        ${(c.history || []).map(h => `<div class="hisrow"><b>v${esc(h.ver)}</b> <span class="mut">${esc(h.at || '')}</span>
+          <div class="mut">${esc(h.notes || '')}</div></div>`).join('')}</details>` : ''}
     </div>
     <div class="card">
       <table><thead><tr><th>文件</th><th style="width:80px">档</th><th style="width:96px">大小</th><th style="width:96px">状态</th></tr></thead>
