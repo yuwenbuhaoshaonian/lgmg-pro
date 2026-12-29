@@ -19,7 +19,8 @@
     bmode: 'blank', bplan: null,
     f: { meta: null, q: '', sub: '', ctrl: '', lv: '', vendor: '', onlyTip: false,
          rows: [], total: 0, sel: null, detail: null, loading: false, tipBusy: false },
-    set: { st: null, chk: null, busy: false, msg: '', backups: null, zipName: '' }
+    set: { st: null, chk: null, busy: false, msg: '', backups: null, zipName: '' },
+    c: { meta: null, q: '', site: '', model: '', sys: '', status: '', tag: '', rows: [], total: 0, loading: false }
   };
 
   const NAV = [
@@ -29,11 +30,13 @@
   ];
   function renderNav() {
     $('nav').innerHTML = NAV.map(m => {
-      const on = ['device', 'batch', 'fault', 'set'].includes(m.key);
+      const on = ['device', 'batch', 'case', 'fault', 'set'].includes(m.key);
       const act = (m.key === 'device' && S.view === 'list') || (m.key === 'batch' && S.view === 'batch')
+        || (m.key === 'case' && S.view === 'case')
         || (m.key === 'fault' && S.view === 'fault') || (m.key === 'set' && S.view === 'set');
       const n = m.key === 'device' ? S.veh.length
         : m.key === 'batch' ? [...Object.values(S.pending)].filter(x => x > 0).length
+        : m.key === 'case' ? (S.c.meta ? S.c.meta.n : '案例')
         : m.key === 'fault' ? (S.f.meta ? S.f.meta.n_total : '故障码')
         : m.key === 'set' ? (S.set.st ? 'v' + S.set.st.app_ver : '设置')
         : '未启用';
@@ -45,6 +48,7 @@
     const d = e.target.closest('[data-nav]'); if (!d) return;
     if (d.dataset.nav === 'device') showList();
     if (d.dataset.nav === 'batch') showBatch();
+    if (d.dataset.nav === 'case') showCase();
     if (d.dataset.nav === 'fault') showFault();
     if (d.dataset.nav === 'set') showSet();
   });
@@ -69,7 +73,7 @@
   function showList() {
     S.view = 'list';
     $('listView').style.display = 'block'; $('batchView').style.display = 'none'; $('detailView').style.display = 'none';
-    $('faultView').style.display = 'none'; $('setView').style.display = 'none';
+    $('faultView').style.display = 'none'; $('setView').style.display = 'none'; $('caseView').style.display = 'none';
     renderNav(); renderList();
   }
 
@@ -107,7 +111,7 @@
     if (!PRO.data.writable) toast('当前是只读快照模式。双击 启动.bat 打开才能改数据。', 'warn');
     S.view = 'batch';
     $('listView').style.display = 'none'; $('detailView').style.display = 'none'; $('batchView').style.display = 'block';
-    $('faultView').style.display = 'none'; $('setView').style.display = 'none';
+    $('faultView').style.display = 'none'; $('setView').style.display = 'none'; $('caseView').style.display = 'none';
     S.dirty.clear(); S.checked.clear();
     S.pview = false;
     renderNav(); loadBatchMeta().then(renderBatch);
@@ -544,7 +548,7 @@
     S.cur = S.veh.find(v => v.sid === sid);
     S.tab = 'overview'; S.paq = ''; S.view = 'detail';
     $('listView').style.display = 'none'; $('batchView').style.display = 'none'; $('detailView').style.display = 'block';
-    $('faultView').style.display = 'none'; $('setView').style.display = 'none';
+    $('faultView').style.display = 'none'; $('setView').style.display = 'none'; $('caseView').style.display = 'none';
     renderNav(); renderDetail(); window.scrollTo(0, 0);
   }
 
@@ -879,10 +883,333 @@
   const tierName = t => t === 'code' ? '代码' : t === 'ui' ? '界面' : t === 'doc' ? '说明' : t;
   const kb = n => n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : (n || 0) + ' B';
 
+  /* ================= 案例（v1.0.0） ================= */
+  async function showCase() {
+    S.view = 'case';
+    $('listView').style.display = 'none'; $('batchView').style.display = 'none';
+    $('detailView').style.display = 'none'; $('faultView').style.display = 'none'; $('caseView').style.display = 'none'; $('setView').style.display = 'none'; $('caseView').style.display = 'none';
+    $('caseView').style.display = 'block';
+    if (!S.c.meta) {
+      try { S.c.meta = await PRO.data.caseMeta(); }
+      catch (e) { S.c.meta = { site: [], model: [], sys: [], status: [], kind: [], sev: [], tags: [], n: 0, n_open: 0 }; toast('案例口径加载失败：' + e.message, 'warn'); }
+    }
+    renderNav();
+    await loadCases();
+  }
+
+  async function loadCases() {
+    const c = S.c;
+    c.loading = true; renderCase();
+    try {
+      const r = await PRO.data.caseList({ q: c.q, site: c.site, model: c.model, sys: c.sys, status: c.status, tag: c.tag });
+      c.rows = r.rows || []; c.total = r.total || 0;
+    } catch (e) { c.rows = []; c.total = 0; toast('案例查询失败：' + e.message, 'warn'); }
+    c.loading = false; renderCase();
+  }
+
+  const cStCls = s => s === '已闭环' ? 'ok' : s === '处理中' ? 'miss' : '';
+  function renderCase() {
+    const c = S.c, m = c.meta || {};
+    const opt = (arr, cur) => (arr || []).map(x => `<option value="${esc(x)}"${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('');
+    $('caseView').innerHTML = `
+    <div class="tools">
+      <input id="cq" placeholder="搜标题 / 现象 / 原因 / 措施 / VIN / 编号" value="${esc(c.q)}">
+      <select id="cSite"><option value="">全部矿区</option>${opt(m.site, c.site)}</select>
+      <select id="cModel"><option value="">全部机型</option>${opt(m.model, c.model)}</select>
+      <select id="cSys"><option value="">全部系统</option>${opt(m.sys, c.sys)}</select>
+      <select id="cStatus"><option value="">全部状态</option>${opt(m.status, c.status)}</select>
+      <button class="btn" id="cReset">清空</button>
+      <button class="btn pri" id="cNew">＋ 新建案例</button>
+      <div class="count">共 <b>${c.total}</b> 条${m.n_open ? ` · 未闭环 <b>${m.n_open}</b>` : ''}</div>
+    </div>
+    ${c.loading ? '<div class="card"><div class="empty">正在读案例…</div></div>' : (c.rows.length ? c.rows.map(r => `
+      <div class="card czc" data-case="${esc(r.id)}">
+        <div class="czc-h"><span class="czno">${esc(r.no || '')}</span>
+          <span class="czt">${esc(r.title || '（未填标题）')}</span>
+          <span class="ws ${cStCls(r.status)}">${esc(r.status || '')}</span></div>
+        <div class="czc-m">
+          ${r.sys ? `<span class="czb">${esc(r.sys)}</span>` : ''}${r.kind ? `<span class="mut">${esc(r.kind)}</span>` : ''}
+          ${r.site ? `<span class="mut">${esc(r.site)}</span>` : ''}${r.model ? `<span class="mut">${esc(r.model)}</span>` : ''}
+          ${r.vin ? `<span class="mut vin">${esc(r.vin)}</span>` : ''}
+          <span class="mut">${esc(r.found_at || (r.created || '').slice(0, 10))}</span>
+        </div>
+        ${r.symptom ? `<div class="czc-s">${esc((r.symptom || '').slice(0, 120))}</div>` : ''}
+        <div class="czc-f">
+          ${(r.codes || '').split(' ').filter(Boolean).slice(0, 6).map(x => `<span class="czcode">${esc(x)}</span>`).join('')}
+          <span class="mut">步骤 ${r.n_step || 0} · 用件 ${r.n_part || 0} · 照片 ${r.n_ph || 0}</span>
+          ${r.has_tip ? '<span class="ok" title="已有故障码经验">已攒经验</span>' : ''}
+        </div>
+      </div>`).join('') : '<div class="card"><div class="empty">还没有案例。点右上「＋ 新建案例」，或在故障码详情里「以此码建案例」。</div></div>')}`;
+
+    const bind = (id, k) => { const el = $(id); if (el) el.onchange = () => { S.c[k] = el.value; loadCases(); }; };
+    bind('cSite', 'site'); bind('cModel', 'model'); bind('cSys', 'sys'); bind('cStatus', 'status');
+    const q = $('cq');
+    if (q) { q.oninput = () => { S.c.q = q.value; }; q.onkeydown = e => { if (e.key === 'Enter') loadCases(); }; }
+    const rs = $('cReset');
+    if (rs) rs.onclick = () => { Object.assign(S.c, { q: '', site: '', model: '', sys: '', status: '', tag: '' }); loadCases(); };
+    const nw = $('cNew');
+    if (nw) nw.onclick = () => openCaseForm(null);
+    $('caseView').querySelectorAll('[data-case]').forEach(el => {
+      el.onclick = () => openCase(el.dataset.case);
+    });
+  }
+
+  async function openCase(id) {
+    let r;
+    try { r = await PRO.data.caseGet(id); } catch (e) { toast('读取案例失败：' + e.message, 'warn'); return; }
+    if (!r.ok) { toast(r.msg || '读取失败', 'warn'); return; }
+    const k = r.case;
+    const row = (a, b) => `<div class="row"><div class="k">${a}</div><div class="v">${b}</div></div>`;
+    $('caseView').innerHTML = `
+    <div class="tools">
+      <button class="btn" id="cBack">← 返回列表</button>
+      <div class="count"><span class="czno">${esc(k.no || '')}</span> <b>${esc(k.title || '（未填标题）')}</b></div>
+      <button class="btn" id="cEdit">编辑</button>
+      <button class="btn" id="cTip">一键写进故障码经验</button>
+      <button class="btn" id="cDel">移入回收站</button>
+    </div>
+    <div class="card" style="padding:14px 16px">
+      <div class="kv fkv">
+        ${row('状态', `<span class="ws ${cStCls(k.status)}">${esc(k.status || '')}</span>${k.sev ? ' · ' + esc(k.sev) : ''}`)}
+        ${row('矿区 / 机型', `${esc(k.site || '—')} / ${esc(k.model || '—')}`)}
+        ${row('VIN', k.vin ? `<span class="vin">${esc(k.vin)}</span>` : nf())}
+        ${row('系统 / 类型', `${esc(k.sys || '—')} / ${esc(k.kind || '—')}`)}
+        ${row('发生 / 闭环', `${esc(k.found_at || '—')} / ${esc(k.close_at || '—')}`)}
+        ${row('责任人 / 工时', `${esc(k.owner || '—')} / ${k.hours ? esc(k.hours) + ' h' : '—'}`)}
+      </div>
+    </div>
+    <div class="card" style="padding:14px 16px">
+      <div class="sect">现象</div><div class="czp">${esc(k.symptom || '—')}</div>
+      <div class="sect">原因判断</div><div class="czp">${esc(k.cause || '—')}</div>
+      <div class="sect">处理措施</div><div class="czp">${esc(k.fix || '—')}</div>
+      <div class="sect">结果</div><div class="czp">${esc(k.result || '—')}</div>
+      ${k.note ? `<div class="sect">备注</div><div class="czp mut">${esc(k.note)}</div>` : ''}
+    </div>
+    ${(k.fcs || []).length ? `<div class="card" style="padding:14px 16px">
+      <div class="sect">关联故障码（${k.fcs.length}）</div>
+      ${k.fcs.map(f => `<div class="czfc"><span class="czcode">${esc(f.code)}</span>
+        ${f.block ? `<span class="mut">${esc(f.block)}</span>` : ''}
+        <span>${esc(f.name_cn || '')}</span>
+        ${f.panel_msg ? `<span class="mut">仪表：${esc(f.panel_msg)}</span>` : ''}</div>`).join('')}
+    </div>` : ''}
+    <div class="card" style="padding:14px 16px">
+      <div class="sect">排查过程（${(k.steps || []).length} 步）</div>
+      ${(k.steps || []).length ? `<div class="cztl">${k.steps.map(s => `<div class="czstep">
+        <div class="czsn">${s.seq}</div>
+        <div class="czsb"><b>${esc(s.what || '')}</b>${s.kind ? `<span class="mut"> · ${esc(s.kind)}</span>` : ''}
+          ${s.val ? `<div class="mut">测得/看到：${esc(s.val)}</div>` : ''}
+          ${s.verdict ? `<div><span class="ws ${s.verdict === '异常' ? 'miss' : s.verdict === '正常' ? 'ok' : ''}">${esc(s.verdict)}</span></div>` : ''}
+          ${s.note ? `<div class="mut">${esc(s.note)}</div>` : ''}</div></div>`).join('')}</div>`
+      : '<div class="mut">还没记录排查步骤。编辑里可以一步步加。</div>'}
+    </div>
+    ${(k.parts || []).length ? `<div class="card" style="padding:14px 16px">
+      <div class="sect">用件（${k.parts.length}）</div>
+      <table><thead><tr><th style="width:120px">件号</th><th>名称</th><th style="width:60px">数量</th>
+        <th style="width:150px">旧件追溯</th><th style="width:150px">新件追溯</th><th style="width:90px">来源</th></tr></thead>
+      <tbody>${k.parts.map(p => `<tr><td>${esc(p.code || '')}</td><td>${esc(p.name || '')}</td>
+        <td>${p.qty || ''}</td><td class="mut">${esc(p.trace_old || '')}</td><td class="mut">${esc(p.trace_new || '')}</td>
+        <td class="mut">${esc(p.src || '')}</td></tr>`).join('')}</tbody></table>
+    </div>` : ''}
+    ${(k.phs || []).length ? `<div class="card" style="padding:14px 16px">
+      <div class="sect">照片（${k.phs.length}）</div>
+      <div class="czph">${k.phs.map(p => `<figure><img src="/photos/case/${esc(k.id)}/${esc(p.fname)}" alt="${esc(p.cap || '')}">
+        ${p.cap ? `<figcaption>${esc(p.cap)}</figcaption>` : ''}</figure>`).join('')}</div>
+    </div>` : ''}
+    <div class="mut" style="padding:2px 4px 10px">最后修改 ${esc(k.updated || '')} · ${esc(k.upd_by || '')}${k.src ? ' · 来源：' + esc(k.src) : ''}</div>`;
+
+    $('cBack').onclick = () => loadCases();
+    $('cEdit').onclick = () => openCaseForm(k);
+    $('cTip').onclick = async () => {
+      if (!confirm('把这个案例的现象/原因/措施写成关联故障码的现场经验？（下次查这个码就能看到）')) return;
+      const t2 = await PRO.data.caseTip(k.id);
+      toast(t2.ok ? t2.msg : (t2.msg || '写入失败'), t2.ok ? 'ok' : 'warn');
+    };
+    $('cDel').onclick = async () => {
+      if (!confirm('移入回收站？库里的记录和照片都还在，之后可以恢复。')) return;
+      const t2 = await PRO.data.caseDel(k.id);
+      toast(t2.msg || '已删除', 'ok');
+      loadCases();
+    };
+  }
+
+  async function openCaseForm(k) {
+    const m = S.c.meta || {};
+    const c0 = k || {};
+    const opt = (arr, cur) => (arr || []).map(x => `<option value="${esc(x)}"${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('');
+    const fld = (lab, id, val, ph) => `<div class="f"><label>${lab}</label><input id="${id}" value="${esc(val || '')}" placeholder="${esc(ph || '')}"></div>`;
+    const ta = (lab, id, val, ph) => `<div class="f"><label>${lab}</label><textarea id="${id}" placeholder="${esc(ph || '')}">${esc(val || '')}</textarea></div>`;
+    $('caseView').innerHTML = `
+    <div class="tools">
+      <button class="btn" id="cfBack">← 取消</button>
+      <div class="count"><b>${k ? '编辑案例 ' + esc(k.no || '') : '新建案例'}</b></div>
+      <button class="btn pri" id="cfSave">保存</button>
+    </div>
+    <div class="card" style="padding:14px 16px">
+      ${fld('标题（一句话说清是什么故障）', 'cfTitle', c0.title, '例：RTH100 下坡缓速器高温，电池 45℃ 限制回收电流')}
+      <div class="frow2">
+        ${fld('矿区/网点', 'cfSite', c0.site, '如 首钢')}
+        ${fld('机型', 'cfModel', c0.model, '如 RTH100')}
+      </div>
+      <div class="frow2">
+        <div class="f"><label>系统</label><select id="cfSys"><option value="">—</option>${opt(m.sys, c0.sys)}</select></div>
+        <div class="f"><label>类型</label><select id="cfKind"><option value="">—</option>${opt(m.kind, c0.kind || '现场维修')}</select></div>
+      </div>
+      <div class="frow2">
+        <div class="f"><label>状态</label><select id="cfStatus"><option value="">—</option>${opt(m.status, c0.status || '处理中')}</select></div>
+        <div class="f"><label>严重度</label><select id="cfSev"><option value="">—</option>${opt(m.sev, c0.sev)}</select></div>
+      </div>
+      <div class="frow2">
+        ${fld('VIN', 'cfVin', c0.vin, '17 位，可只填后 6 位搜')}
+        ${fld('责任人', 'cfOwner', c0.owner || '黄兼顺')}
+      </div>
+      <div class="frow2">
+        ${fld('发生日期', 'cfFound', c0.found_at || (new Date().toISOString().slice(0, 10)), 'YYYY-MM-DD')}
+        ${fld('闭环日期', 'cfClose', c0.close_at, '未闭环留空')}
+      </div>
+      ${fld('工时（h）', 'cfHours', c0.hours, '可空')}
+      ${fld('标签（逗号分隔）', 'cfTags', c0.tags, '如 高温,缓速器,电池')}
+    </div>
+    <div class="card" style="padding:14px 16px">
+      ${ta('现象（客户怎么说、仪表显示什么、什么工况出现）', 'cfSym', c0.symptom)}
+      ${ta('原因判断（拆到什么程度才确认）', 'cfCause', c0.cause)}
+      ${ta('处理措施（做了什么、换了什么、结果如何）', 'cfFix', c0.fix)}
+      ${ta('结果（已闭环写清验证方式）', 'cfRes', c0.result)}
+      ${ta('备注', 'cfNote', c0.note)}
+    </div>
+    <div class="card" style="padding:14px 16px">
+      <div class="sect" style="margin-top:0">排查步骤（按顺序，一步一行）</div>
+      <div id="cfSteps"></div>
+      <button class="btn" id="cfAddStep" style="margin-top:8px">＋ 加一步</button>
+    </div>
+    <div class="card" style="padding:14px 16px">
+      <div class="sect" style="margin-top:0">关联故障码（可多条；「首现码」写最先跳出来的那个）</div>
+      <div id="cfFcs"></div>
+      <div class="frow2" style="margin-top:8px;align-items:flex-end">
+        <div class="f" style="flex:1"><label>故障码</label><input id="cfFcCode" placeholder="如 3322 / 5701"></div>
+        <div class="f" style="flex:1"><label>角色</label><input id="cfFcRole" placeholder="首现码 / 伴随码"></div>
+        <button class="btn" id="cfAddFc">＋ 关联</button>
+      </div>
+    </div>
+    <div class="card" style="padding:14px 16px">
+      <div class="sect" style="margin-top:0">用件</div>
+      <div id="cfParts"></div>
+      <button class="btn" id="cfAddPart" style="margin-top:8px">＋ 加一件</button>
+    </div>
+    ${k ? `<div class="card" style="padding:14px 16px">
+      <div class="sect" style="margin-top:0">照片</div>
+      <div class="czph" id="cfPhs">${(c0.phs || []).map(p => `<figure><img src="/photos/case/${esc(c0.id)}/${esc(p.fname)}" alt=""></figure>`).join('')}</div>
+      <input type="file" id="cfPhoto" accept="image/*" multiple style="margin-top:8px">
+      <div class="mut">照片会存到工具目录 photos/case 下，跟着案例走；单张别超过 12MB。</div>
+    </div>` : '<div class="mut" style="padding:0 4px 10px">照片在保存后再加（先保存，再进编辑传图）。</div>'}`;
+
+    const steps = (c0.steps || []).map(s => ({ ...s }));
+    const parts = (c0.parts || []).map(p => ({ ...p }));
+    const fcs = (c0.fcs || []).map(f => ({ ...f }));
+    const drawSteps = () => {
+      $('cfSteps').innerHTML = steps.map((s, i) => `
+        <div class="czrow">
+          <span class="czrn">${i + 1}</span>
+          <input class="sKind" value="${esc(s.kind || '')}" placeholder="检查/测量/更换/验证" style="width:110px">
+          <input class="sWhat" value="${esc(s.what || '')}" placeholder="做了什么">
+          <input class="sVal" value="${esc(s.val || '')}" placeholder="测得值/看到什么" style="width:150px">
+          <select class="sVerdict" style="width:82px"><option value="">—</option>
+            <option value="正常"${s.verdict === '正常' ? ' selected' : ''}>正常</option>
+            <option value="异常"${s.verdict === '异常' ? ' selected' : ''}>异常</option></select>
+          <button class="btn del" data-i="${i}">✕</button>
+        </div>`).join('') || '<div class="mut">还没有步骤</div>';
+      $('cfSteps').querySelectorAll('.del').forEach(b => b.onclick = () => {
+        steps.splice(+b.dataset.i, 1); drawSteps();
+      });
+    };
+    const drawParts = () => {
+      $('cfParts').innerHTML = parts.map((p, i) => `
+        <div class="czrow">
+          <input class="pCode" value="${esc(p.code || '')}" placeholder="件号" style="width:130px">
+          <input class="pName" value="${esc(p.name || '')}" placeholder="名称">
+          <input class="pQty" value="${esc(p.qty || '')}" placeholder="数量" style="width:70px">
+          <input class="pOld" value="${esc(p.trace_old || '')}" placeholder="旧件追溯号" style="width:150px">
+          <input class="pNew" value="${esc(p.trace_new || '')}" placeholder="新件追溯号" style="width:150px">
+          <button class="btn del" data-i="${i}">✕</button>
+        </div>`).join('') || '<div class="mut">还没有用件</div>';
+      $('cfParts').querySelectorAll('.del').forEach(b => b.onclick = () => { parts.splice(+b.dataset.i, 1); drawParts(); });
+    };
+    const drawFcs = () => {
+      $('cfFcs').innerHTML = fcs.map((f, i) => `<div class="czrow">
+        <span class="czcode">${esc(f.code || '')}</span>
+        <span class="mut">${esc(f.block || '')} ${esc(f.name_cn || '')}</span>
+        <span class="mut">${esc(f.role || '')}</span>
+        <button class="btn del" data-i="${i}">✕</button></div>`).join('') || '<div class="mut">还没关联码</div>';
+      $('cfFcs').querySelectorAll('.del').forEach(b => b.onclick = () => { fcs.splice(+b.dataset.i, 1); drawFcs(); });
+    };
+    drawSteps(); drawParts(); drawFcs();
+
+    $('cfAddStep').onclick = () => {
+      const rows = $('cfSteps').querySelectorAll('.czrow');
+      rows.forEach((r, i) => { if (!steps[i]) return;
+        steps[i].what = r.querySelector('.sWhat').value; steps[i].val = r.querySelector('.sVal').value;
+        steps[i].kind = r.querySelector('.sKind').value; steps[i].verdict = r.querySelector('.sVerdict').value; });
+      steps.push({ kind: '', what: '', val: '', verdict: '' }); drawSteps();
+    };
+    $('cfAddPart').onclick = () => {
+      const rows = $('cfParts').querySelectorAll('.czrow');
+      rows.forEach((r, i) => { if (!parts[i]) return;
+        parts[i].code = r.querySelector('.pCode').value; parts[i].name = r.querySelector('.pName').value;
+        parts[i].qty = r.querySelector('.pQty').value; parts[i].trace_old = r.querySelector('.pOld').value;
+        parts[i].trace_new = r.querySelector('.pNew').value; });
+      parts.push({}); drawParts();
+    };
+    $('cfAddFc').onclick = () => {
+      const code = ($('cfFcCode').value || '').trim();
+      if (!code) return;
+      fcs.push({ code, role: ($('cfFcRole').value || '').trim() });
+      $('cfFcCode').value = ''; $('cfFcRole').value = ''; drawFcs();
+    };
+    $('cfBack').onclick = () => { if (k) openCase(k.id); else loadCases(); };
+    $('cfSave').onclick = async () => {
+      const g = id => { const el = $(id); return el ? el.value.trim() : ''; };
+      // 把行内输入收回来
+      $('cfSteps').querySelectorAll('.czrow').forEach((r, i) => { if (!steps[i]) return;
+        steps[i].what = r.querySelector('.sWhat').value; steps[i].val = r.querySelector('.sVal').value;
+        steps[i].kind = r.querySelector('.sKind').value; steps[i].verdict = r.querySelector('.sVerdict').value; });
+      $('cfParts').querySelectorAll('.czrow').forEach((r, i) => { if (!parts[i]) return;
+        parts[i].code = r.querySelector('.pCode').value; parts[i].name = r.querySelector('.pName').value;
+        parts[i].qty = r.querySelector('.pQty').value; parts[i].trace_old = r.querySelector('.pOld').value;
+        parts[i].trace_new = r.querySelector('.pNew').value; });
+      const payload = {
+        case: {
+          id: k ? k.id : '', no: k ? k.no : '', title: g('cfTitle'), site: g('cfSite'), model: g('cfModel'),
+          sys: g('cfSys'), kind: g('cfKind'), status: g('cfStatus'), sev: g('cfSev'),
+          vin: g('cfVin'), owner: g('cfOwner'), found_at: g('cfFound'), close_at: g('cfClose'),
+          hours: g('cfHours'), tags: g('cfTags'), symptom: g('cfSym'), cause: g('cfCause'),
+          fix: g('cfFix'), result: g('cfRes'), note: g('cfNote'), src: k ? (k.src || '') : '手工录入'
+        },
+        steps: steps.filter(s => (s.what || '').trim()), parts: parts.filter(p => (p.code || p.name || '').trim()), fcs
+      };
+      if (!payload.case.title) { toast('标题不能为空', 'warn'); return; }
+      const r = await PRO.data.caseSave(payload);
+      if (!r.ok) { toast(r.msg || '保存失败', 'warn'); return; }
+      toast('已保存 ' + (r.no || ''), 'ok');
+      S.c.meta = null;
+      openCase(r.id);
+    };
+    const ph = $('cfPhoto');
+    if (ph) ph.onchange = async e => {
+      const files = [...(e.target.files || [])];
+      for (const f of files) {
+        if (f.size > 12 * 1024 * 1024) { toast(f.name + ' 超过 12MB，跳过', 'warn'); continue; }
+        const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(f); });
+        const rr = await PRO.data.casePhoto(c0.id, f.name, b64);
+        toast(rr.ok ? '照片已加：' + f.name : (rr.msg || '照片上传失败'), rr.ok ? 'ok' : 'warn');
+      }
+      const rr2 = await PRO.data.caseGet(c0.id);
+      if (rr2.ok) openCaseForm(rr2.case);
+    };
+  }
+
   async function showSet() {
     S.view = 'set';
     $('listView').style.display = 'none'; $('batchView').style.display = 'none';
-    $('detailView').style.display = 'none'; $('faultView').style.display = 'none';
+    $('detailView').style.display = 'none'; $('faultView').style.display = 'none'; $('caseView').style.display = 'none';
     $('setView').style.display = 'block';
     renderNav();
     if (!S.set.st) {
@@ -1131,6 +1458,12 @@
     if (location.hash === '#batch') { showBatch(); }
     else if (location.hash === '#fault') { showFault(); }
     else if (location.hash === '#set') { showSet(); }
+    else if (location.hash === '#case') { showCase(); }
+    else if (location.hash.startsWith('#case=')) {
+      const cid = location.hash.slice(6);
+      await showCase();
+      if (cid === 'new') openCaseForm(null); else openCase(cid);
+    }
     else { renderList(); }
     try {
       const s = await PRO.data.updStatus();
@@ -1153,3 +1486,4 @@
 
   document.addEventListener('DOMContentLoaded', boot);
 })();
+
