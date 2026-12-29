@@ -18,12 +18,18 @@ ACTOR = '黄兼顺'
 LIMA = datetime.timezone(datetime.timedelta(hours=-5))
 
 # ---------------- 在线更新（v0.9）：git 当发布源，工具内自己更新 ----------------
-APP_VER = '0.9.2'            # 程序版本（界面右上角显示的就是它，唯一来源）
+APP_VER = '0.9.3'            # 程序版本（界面右上角显示的就是它，唯一来源）
 DB_SCHEMA = 9                # 库结构版本；只有远端 manifest.schema 比它大才需要动库
 VER_FILE = os.path.join(ROOT, 'version.json')   # 本机代码指纹：当前版本 + 每个文件的 sha256
 CFG_FILE = os.path.join(ROOT, 'upd.json')       # 更新源地址（设置页可改）
 CODEBAK = os.path.join(ROOT, '_code_bak')       # 换版前的旧代码放这里，出问题能回滚
-DEFAULT_MANIFEST = 'https://raw.githubusercontent.com/yuwenbuhaoshaonian/lgmg-pro/main/pro/manifest.json'
+DEFAULT_MANIFEST = 'https://cdn.jsdelivr.net/gh/yuwenbuhaoshaonian/lgmg-pro@main/pro/manifest.json'
+# 同一份清单多源并发取，取版本号最高的那个：GitHub raw 的 CDN 会缓存旧清单（实测能卡十几分钟），
+# jsDelivr 通常立刻可见；api.github.com 作为最后兜底（匿名每小时 60 次，正常用不到）
+MANIFEST_MIRRORS = (
+    'https://cdn.jsdelivr.net/gh/yuwenbuhaoshaonian/lgmg-pro@main/pro/manifest.json',
+    'https://raw.githubusercontent.com/yuwenbuhaoshaonian/lgmg-pro/main/pro/manifest.json',
+)
 # 只有这几类文件允许被在线更新覆盖；db / 源数据 / 截图 / runtime / web\data 永远不碰
 UPD_FIXED = ('server.py', '说明.txt', '启动.bat', '备份.bat')
 
@@ -786,14 +792,31 @@ def upd_cfg():
     return cfg
 
 
+def _ver_key(v):
+    out = []
+    for p in str(v or '0').replace('-', '.').split('.'):
+        out.append(int(p) if p.isdigit() else 0)
+    return out + [0] * (4 - len(out))
+
+
 def _fetch_manifest():
-    url = upd_cfg().get('manifest_url') or DEFAULT_MANIFEST
-    sep = '&' if '?' in url else '?'
-    raw = _http_get(url + sep + 't=%d' % int(time.time()))
-    m = json.loads(raw.decode('utf-8'))
-    if m.get('format') != 'lgmg.pro.update':
-        raise ValueError('这个地址不是 PRO 的更新清单（format 不是 lgmg.pro.update）')
-    return m, url.rsplit('/', 1)[0] + '/', url
+    cfg_url = (_rj(CFG_FILE) or {}).get('manifest_url')
+    urls = [cfg_url] if cfg_url else list(MANIFEST_MIRRORS)
+    best, base, errs = None, '', []
+    for url in urls:
+        sep = '&' if '?' in url else '?'
+        try:
+            raw = _http_get(url + sep + 't=%d' % int(time.time()))
+            m = json.loads(raw.decode('utf-8'))
+            if m.get('format') != 'lgmg.pro.update':
+                raise ValueError('不是 PRO 的更新清单（format 不是 lgmg.pro.update）')
+            if best is None or _ver_key(m.get('version')) > _ver_key(best.get('version')):
+                best, base = m, url.rsplit('/', 1)[0] + '/'
+        except Exception as e:
+            errs.append('%s → %s' % (url.split('/')[2], e))
+    if best is None:
+        raise ValueError('所有更新源都取不到清单：' + '；'.join(errs))
+    return best, base, base + 'manifest.json'
 
 
 def upd_check():
