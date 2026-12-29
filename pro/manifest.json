@@ -2,16 +2,16 @@
  "format": "lgmg.pro.update",
  "formatVersion": 1,
  "channel": "pro",
- "version": "0.9.6",
- "at": "2026-12-28 21:37",
- "notes": "v0.9.6 更新清单三源（jsDelivr + GitHub raw + api.github.com），取版本最高者，绕开 CDN 缓存过期",
- "schema": 9,
+ "version": "1.0.0",
+ "at": "2026-12-28 10:42",
+ "notes": "v1.0.0 新增案例页签：一次维修=一条案例，可挂多条故障码+有序排查步骤+用件(新旧件追溯号)+照片+工时；一键写进故障码经验；软删除进回收站；库结构 9→10",
+ "schema": 10,
  "needs_restart": true,
  "files": [
   {
    "path": "server.py",
-   "sha256": "6b8f65f690ae2db156078bdd779264de39b744ed911426cf17e317938fd6180a",
-   "size": 56615,
+   "sha256": "4f70dffbee5562f95fe150d8c28a011925b62e11005b1568986321ed7144904c",
+   "size": 70672,
    "tier": "code"
   },
   {
@@ -46,20 +46,20 @@
   },
   {
    "path": "web/css/shell.css",
-   "sha256": "90bf73b277d66f6b7ab9eea5b75896f142f175b193db195ccb53e6935bb13c56",
-   "size": 12144,
+   "sha256": "a94403bbdecb6337c26b3eca2f714c9278172b1aec728720bf395aae2adcf152",
+   "size": 14889,
    "tier": "ui"
   },
   {
    "path": "web/index.html",
-   "sha256": "fb721d5e1e475f39194eab5c8623ec055677ee4eb90bfe1e054f63521bc441e7",
-   "size": 2541,
+   "sha256": "5cb0caffb1fd54b087657c48eed9aa3eecd8eaef73099ad1213b12a5475e00a9",
+   "size": 2593,
    "tier": "ui"
   },
   {
    "path": "web/js/app.js",
-   "sha256": "4629e1b1ca20a88b7835adc42471e3a81d0fc9de73abecc9e28abbf47cbafea1",
-   "size": 67816,
+   "sha256": "a37ffcc8fd57eca85ba40319809e1749353aa0d3ae58fc52667ca1ba2d5a8093",
+   "size": 89144,
    "tier": "ui"
   },
   {
@@ -70,8 +70,8 @@
   },
   {
    "path": "web/js/store.js",
-   "sha256": "d2562b1d7f394e59c15d49f7dd516625eec1944feadb81bdaba9dc14712aa877",
-   "size": 6543,
+   "sha256": "6875db1231cdd221de7be7894fd4a48217f3ebe5a4c4b93d0cb7204fcb821101",
+   "size": 7877,
    "tier": "ui"
   },
   {
@@ -88,12 +88,17 @@
   },
   {
    "path": "说明.txt",
-   "sha256": "ba4c4a3d5c616583ee9c31a02c047b0bcbfeaaad22614a00f0f8f11030036189",
-   "size": 19182,
+   "sha256": "2546328ec9f4915504ed149023312a203884e7b1fb4003954bac891b6bf2abe8",
+   "size": 20287,
    "tier": "doc"
   }
  ],
  "history": [
+  {
+   "ver": "1.0.0",
+   "at": "2026-12-28 10:42",
+   "notes": "v1.0.0 新增案例页签：一次维修=一条案例，可挂多条故障码+有序排查步骤+用件(新旧件追溯号)+照片+工时；一键写进故障码经验；软删除进回收站；库结构 9→10"
+  },
   {
    "ver": "0.9.6",
    "at": "2026-12-28 21:37",
