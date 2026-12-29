@@ -18,7 +18,7 @@ ACTOR = '黄兼顺'
 LIMA = datetime.timezone(datetime.timedelta(hours=-5))
 
 # ---------------- 在线更新（v0.9）：git 当发布源，工具内自己更新 ----------------
-APP_VER = '1.1.0'            # 程序版本（界面右上角显示的就是它，唯一来源）
+APP_VER = '1.2.0'            # 程序版本（界面右上角显示的就是它，唯一来源）
 DB_SCHEMA = 11                # 库结构版本；只有远端 manifest.schema 比它大才需要动库
 VER_FILE = os.path.join(ROOT, 'version.json')   # 本机代码指纹：当前版本 + 每个文件的 sha256
 CFG_FILE = os.path.join(ROOT, 'upd.json')       # 更新源地址（设置页可改）
@@ -202,6 +202,114 @@ def fc_cat(sub):
             if k and k in s:
                 return cat
     return '其他'
+
+
+# ---------------- v1.2 码源分区 + 码段分块（对齐第一代"左栏一块一行、带码段和条数"） ----------------
+# 分区顺序即显示顺序：五合一 V1.19 是最常用的，永远排第一
+FC_SET_DEF = [
+    ('v119', '五合一 V1.19', '权威', "COALESCE(src_ver,'')='V1.19'"),
+    ('tck',  '矿车 TCK',   '',     "src_kind='tck'"),
+    ('exc',  '挖机',       '',     "src_kind='exc'"),
+    ('sup',  '其他手册',   '',     "src_kind='sup'"),
+    ('misc', '未归类',     '',     "COALESCE(src_kind,'') NOT IN ('tck','exc','sup') AND COALESCE(src_ver,'')<>'V1.19'"),
+]
+FC_SET_SQL = {k: w for k, _n, _g, w in FC_SET_DEF}
+
+
+def fc_num(code):
+    """码 → 用于排序/显示码段的整数。'21-0' 取 21；纯字母码返回 None。"""
+    s = str(code or '')
+    m = re.match(r'^[A-Za-z]{0,3}(\d{1,6})', s)
+    return int(m.group(1)) if m else None
+
+
+# 五合一 V1.19 十个块的短名（左栏一屏扫完；全名仍在详情/区块原文里）
+FC_GRP_SHORT = {
+    'PDU1部分故障说明': 'PDU1 主回路',
+    'PDU2部分故障说明': 'PDU2 回路',
+    'PDU2部分故障说明-从驱': 'PDU2 从驱',
+    'PDU3部分故障说明-ISG': 'ISG 发电/启动',
+    'TM1驱动电机故障信息': 'TM1 驱动电机',
+    'TM2 驱动电机故障信息': 'TM2 驱动电机',
+    'EPS油泵电机故障信息': 'EPS 转向油泵',
+    'ACM电机故障信息': 'ACM 空压机',
+    'DCDC 故障信息': 'DC-DC 变换器',
+    'TM3（GCU） 发电机故障信息': 'GCU 发电机',
+}
+
+
+def fc_grp_name(set_key, sheet, block, dic):
+    """块显示名。五合一 V1.19 用短名（无短名时退回字典规范名）；其余用源表名（本身带码段）。"""
+    if set_key == 'v119':
+        if block in FC_GRP_SHORT:
+            return FC_GRP_SHORT[block]
+        s = (dic.get('subsys') or '').strip() or (block or '').strip()
+        s = s.replace('多合一主控柜·', '多合一·').replace('（旧表遗留）', ' · 旧').replace('·旧表遗留', ' · 旧')
+        return s
+    n = (sheet or '').strip() or (block or '').strip()
+    n = re.sub(r'\.(xlsx|xls|pdf|docx|doc|csv)$', '', n, flags=re.I)
+    return n
+
+
+def api_fc_sets(ctrl=''):
+    """码源分区 + 每个分区里的码段块（名称、码段、条数）。前端左栏直接用这个渲染。"""
+    c = conn()
+    cond2, args2 = '', []
+    if ctrl:
+        cond2, args2 = ' AND ctrl_id=?', [ctrl]
+    dic = {r['block_raw']: dict(r) for r in c.execute('SELECT * FROM fc_block')}
+    sets = []
+    for key, name, badge, cond in FC_SET_DEF:
+        rows = list(c.execute("""SELECT COALESCE(src_sheet,'') sheet, COALESCE(block,'') blk, code_norm
+                FROM fc WHERE status='启用' AND """ + cond + cond2, args2))
+        if not rows:
+            continue
+        bucket = {}
+        for r in rows:
+            if key == 'v119':
+                gid = r['blk']
+            else:
+                gid = r['sheet'] or r['blk'] or '未分区'
+            b = bucket.get(gid)
+            if b is None:
+                b = bucket[gid] = {'gid': gid, 'n': 0, 'nums': [], 'prefix': set(), 'sheet': r['sheet'], 'blk': r['blk']}
+            b['n'] += 1
+            v = fc_num(r['code_norm'])
+            if v is not None:
+                b['nums'].append(v)
+        grps = []
+        for gid, b in bucket.items():
+            d = dic.get(b['blk'], {}) if key == 'v119' else {}
+            lo = min(b['nums']) if b['nums'] else 999999
+            hi = max(b['nums']) if b['nums'] else None
+            name_g = fc_grp_name(key, b['sheet'], b['blk'], d)
+            rng = ''
+            if key != 'v119':            # 源表名里自带码段就用它（如"热管理机组4401-4800"），比实测 min/max 更稳
+                m = re.search(r'(\d{3,5})\s*[-–~至]\s*(\d{3,5})', name_g)
+                if m:
+                    lo, hi = int(m.group(1)), int(m.group(2))
+                    rng = '%s–%s' % (lo, hi)
+            elif lo != 999999:
+                rng = '%s–%s' % (lo, hi)
+            item = {'gid': gid, 'name': name_g, 'n': b['n'], 'range': rng,
+                    'lo': None if lo == 999999 else lo, 'hi': hi,
+                    'note': d.get('note', ''), 'panel': d.get('panel_msg', ''),
+                    'full': (b['sheet'] or b['blk']), 'ord': d.get('ord', 500),
+                    'cat': (fc_cat(d.get('subsys') or '') if key == 'v119' else '')}
+            grps.append(item)
+        lof = lambda x: x['lo'] if x['lo'] is not None else 999999
+        if key == 'v119':
+            grps.sort(key=lambda x: (x['ord'], lof(x), x['name']))
+        elif key == 'tck':
+            grps.sort(key=lambda x: (lof(x), x['name']))
+        elif key == 'exc':
+            grps.sort(key=lambda x: x['name'])
+        else:
+            grps.sort(key=lambda x: (-x['n'], x['name']))
+        sets.append({'key': key, 'name': name, 'badge': badge, 'n': len(rows), 'grps': grps})
+    tot = c.execute("SELECT COUNT(*) FROM fc WHERE status='启用'").fetchone()[0]
+    c.close()
+    return {'sets': sets, 'n_total': tot}
 
 
 # v0.8 给 fc 补的列（老库没有，启动时自动加，不动已有数据）
@@ -578,6 +686,7 @@ def api_fc_meta(ctrl=''):
     部位只认 fc_block 字典里的规范名；字典没登记的区块统一归「未分部位」，
     避免把上千个表名/页号当成部位挑出来。"""
     c = conn()
+    ctrl0 = ctrl
     cond, cargs = '', []
     if ctrl:
         cond, cargs = ' AND ctrl_id=?', [ctrl]
@@ -609,18 +718,29 @@ def api_fc_meta(ctrl=''):
     tipcodes = c.execute('SELECT COUNT(DISTINCT fc_id) FROM fc_tip').fetchone()[0]
     nolv = c.execute("SELECT COUNT(*) FROM fc WHERE status='启用' AND (level_num IS NULL)" + cond, cargs).fetchone()[0]
     c.close()
+    sets = api_fc_sets(ctrl0)
     return {'subs': subs, 'groups': groups, 'ctrl': ctrl, 'vendors': vd,
             'levels': [{'v': str(a), 'n': b} for a, b in lvn], 'n_nolv': nolv,
-            'n_total': tot, 'n_tip': tip, 'n_tipcode': tipcodes}
+            'n_total': tot, 'n_tip': tip, 'n_tipcode': tipcodes,
+            'sets': sets['sets'], 'n_all': sets['n_total']}
 
 
-def api_fc_list(q='', sub='', ctrl='', lv='', vendor='', only_tip='', limit=200, offset=0, codes=''):
+def api_fc_list(q='', sub='', ctrl='', lv='', vendor='', only_tip='', limit=200, offset=0, codes='',
+                set='', grp='', gk=''):
     where, args = ["f.status='启用'"], []
     asked = [x for x in re.split(r'[\s,;，；、]+', (codes or '').strip()) if x]
     if asked:                          # 多码一次查：一次粘一车十几条码
         where.append('f.code_norm IN (%s)' % ','.join('?' * len(asked)))
         args += [x.upper() for x in asked]
         q = ''
+    if set in FC_SET_SQL:              # 码源分区（五合一 V1.19 / 矿车 TCK / 挖机 / 其他手册）
+        where.append('(' + FC_SET_SQL[set] + ')')
+        if grp:                        # 分区内的一个码段块
+            if gk == 'block':
+                where.append("COALESCE(f.block,'')=?")
+            else:
+                where.append("COALESCE(f.src_sheet,'')=?")
+            args.append(grp)
     if sub == '未分部位':
         where.append("COALESCE(f.subsys,'')=''")
     elif sub:
@@ -1441,7 +1561,8 @@ class H(SimpleHTTPRequestHandler):
             if u.path == '/api/fc/list':
                 g = lambda k, d='': q.get(k, [d])[0]
                 return self._json(api_fc_list(g('q'), g('sub'), g('ctrl'), g('lv'), g('vendor'), g('only_tip'),
-                                              g('limit', '200'), g('offset', '0'), g('codes')))
+                                              g('limit', '200'), g('offset', '0'), g('codes'),
+                                              g('set'), g('grp'), g('gk')))
             if u.path == '/api/fc/history':
                 return self._json(fc_hist_list(q.get('limit', ['15'])[0]))
             if u.path == '/api/fc/favs':
