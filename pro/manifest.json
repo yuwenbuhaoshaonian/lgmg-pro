@@ -3,8 +3,8 @@
  "formatVersion": 1,
  "channel": "pro",
  "version": "0.9.6",
- "at": "2026-12-28 21:36",
- "notes": "v0.9.0 设置页 + 在线更新（git 发布源，只换代码不碰库）",
+ "at": "2026-12-28 21:37",
+ "notes": "v0.9.6 更新清单三源（jsDelivr + GitHub raw + api.github.com），取版本最高者，绕开 CDN 缓存过期",
  "schema": 9,
  "needs_restart": true,
  "files": [
@@ -96,8 +96,8 @@
  "history": [
   {
    "ver": "0.9.6",
-   "at": "2026-12-28 21:36",
-   "notes": "v0.9.0 设置页 + 在线更新（git 发布源，只换代码不碰库）"
+   "at": "2026-12-28 21:37",
+   "notes": "v0.9.6 更新清单三源（jsDelivr + GitHub raw + api.github.com），取版本最高者，绕开 CDN 缓存过期"
   },
   {
    "ver": "0.9.5",
