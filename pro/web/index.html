@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>临工助手 PRO · 设备管理</title>
+<link rel="stylesheet" href="css/shell.css">
+</head>
+<body>
+<header>
+  <div class="logo"><div class="tri"></div><div class="lgname">临工重机<small>LGMG</small></div></div>
+  <div class="pro"><span data-i18n="app">助手 PRO · 设备管理</span> <span class="ver" id="verTag">v0.9</span></div>
+  <div class="right">
+    <span id="mode" class="mode"></span>
+    <button class="btn off" title="西语界面预留位，本期不做">ES</button>
+    <button class="btn" id="btnExp" data-i18n="export">导出当前列表</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav id="nav"></nav>
+  <main>
+    <div id="listView">
+      <div class="tools">
+        <input id="q" placeholder="搜 VIN / 自编码 / 机型 / 项目 / 客户">
+        <select id="fProj"><option value="">全部项目</option></select>
+        <select id="fPl"><option value="">全部产品线</option></select>
+        <select id="fWs"><option value="">全部保修状态</option></select>
+        <label class="chk"><input type="checkbox" id="fMiss"> 只看有待补的</label>
+        <button class="btn" id="btnReset">清空</button>
+        <div class="stat" id="statline"></div>
+        <div class="count">共 <b id="cnt">–</b> 台</div>
+      </div>
+      <div class="card">
+        <table>
+          <thead><tr>
+            <th style="width:118px">自编码</th><th style="width:186px">VIN</th>
+            <th class="hide-s" style="width:86px">机型</th><th class="hide-s" style="width:74px">产品线</th>
+            <th style="width:92px">项目</th><th class="hide-s">客户</th>
+            <th class="hide-s" style="width:78px">保修状态</th><th class="hide-s" style="width:104px">起保日期</th>
+            <th class="hide-s" style="width:70px">待补</th>
+          </tr></thead>
+          <tbody id="tb"><tr><td colspan="9" class="empty">正在加载数据…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="batchView" style="display:none"></div>
+    <div id="faultView" style="display:none"></div>
+    <div id="setView" style="display:none"></div>
+    <div id="detailView" style="display:none"></div>
+    <footer id="foot"></footer>
+  </main>
+</div>
+
+<script src="js/store.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
